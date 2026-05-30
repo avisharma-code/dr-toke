@@ -85,7 +85,7 @@
 
 <div id="admin-key-bar">
   Admin key:
-  <input type="password" id="admin-key" placeholder="letsgoooo">
+  <input type="password" id="admin-key" placeholder="admin key">
 </div>
 
 <header>
@@ -212,7 +212,9 @@ keyInput.value = localStorage.getItem('dt_admin_key') || '';
 keyInput.addEventListener('change', () => localStorage.setItem('dt_admin_key', keyInput.value));
 
 function adminHeaders() {
-  return { 'Authorization': 'Bearer ' + (keyInput.value.trim() || 'letsgoooo'), 'Content-Type': 'application/json' };
+  const key = keyInput.value.trim();
+  if (!key) throw new Error('Admin key required — enter it above');
+  return { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' };
 }
 
 // ── Tab navigation ────────────────────────────────────────────────────────────
@@ -245,12 +247,12 @@ async function loadStats() {
   try {
     const q = await fetch('/admin/review-queue', { headers: adminHeaders() }).then(r => r.json());
     document.getElementById('queue-count').textContent = q.total ?? 0;
-  } catch {}
+  } catch { document.getElementById('queue-count').textContent = '?'; }
 
   try {
     const p = await fetch('/admin/brands/pending', { headers: adminHeaders() }).then(r => r.json());
     document.getElementById('pending-count').textContent = (p.pending_brands ?? []).length;
-  } catch {}
+  } catch { document.getElementById('pending-count').textContent = '?'; }
 }
 
 // ── Products ──────────────────────────────────────────────────────────────────
