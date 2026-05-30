@@ -1,0 +1,16 @@
+# Dr Toke — Tor hidden service config
+# Copy to /etc/tor/torrc and restart tor
+
+# Hidden service for static site
+HiddenServiceDir /var/lib/tor/dr-toke-web/
+HiddenServicePort 80 127.0.0.1:3000
+
+# Hidden service for API (Phase 2)
+# HiddenServiceDir /var/lib/tor/dr-toke-api/
+# HiddenServicePort 8080 127.0.0.1:8080
+
+# After restart, your .onion address is in:
+# /var/lib/tor/dr-toke-web/hostname
+
+# Security: run Tor as its own user, not root
+# User debian-tor (on Debian/Ubuntu)

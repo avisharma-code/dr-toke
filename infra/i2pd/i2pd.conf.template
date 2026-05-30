@@ -1,0 +1,11 @@
+# Dr Toke — i2pd config
+# i2pd is the C++ I2P implementation (lighter than Java i2p)
+# Install: apt install i2pd
+
+[drtokesite]
+type = http
+host = 127.0.0.1
+port = 3000
+keys = dr-toke.dat
+# Your .i2p address is derived from the keys file
+# Find it at: http://127.0.0.1:7070 (i2pd web console)

@@ -1,0 +1,26 @@
+{
+  "nav.home": "Home",
+  "nav.brands": "Brands",
+  "nav.products": "Products",
+  "nav.states": "Legal Map",
+  "nav.education": "Learn",
+  "nav.survey": "Survey",
+
+  "disclaimer.text": "Educational resource only. Dr Toke does not sell products. Content is for harm reduction and legal awareness. Know your state laws. Not a licensed medical or legal service.",
+
+  "consent.message": "We use analytics to understand how people use this site. No personal data, no cookies. Accept to help us improve.",
+  "consent.accept": "Accept",
+  "consent.decline": "Decline",
+
+  "footer.tagline": "India's consumer guide to the legal cannabis economy. Education-first, harm-reduction focused, always free.",
+  "footer.affDisclosure": "We earn a small commission when you buy through our links, at no cost to you. This never influences our editorial assessments.",
+  "footer.legal": "Educational platform. Not a licensed medical, legal, or retail service.",
+
+  "brands.title": "Brand Directory",
+  "brands.subtitle": "Verified Ayush-registered and FSSAI-compliant brands only.",
+  "states.title": "Legal Map",
+  "states.subtitle": "State-by-state guide to cannabis and bhang laws in India.",
+  "education.title": "Education Hub",
+  "survey.title": "Community Survey",
+  "about.title": "About Dr Toke"
+}
