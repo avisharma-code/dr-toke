@@ -3,11 +3,14 @@ package api
 import (
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 )
 
 type Handler struct {
-	DB *pgxpool.Pool
+	DB    *pgxpool.Pool
+	River *river.Client[pgx.Tx]
 }
 
 func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {

@@ -21,8 +21,12 @@ type Config struct {
 	MinioBucket    string
 	MinioUseSSL    bool
 
-	ScrapeUserAgent string
+	ScrapeUserAgent   string
 	ScrapeRateLimitMS int
+
+	// Comma-separated trusted proxy CIDRs, e.g. "127.0.0.1/32,10.0.0.0/8"
+	// Empty = never trust forwarding headers (safe default for direct exposure).
+	TrustedProxyCIDRs string
 }
 
 func Load() (*Config, error) {
@@ -39,6 +43,7 @@ func Load() (*Config, error) {
 		MinioUseSSL:       getenvBool("MINIO_USE_SSL", false),
 		ScrapeUserAgent:   getenv("SCRAPE_USER_AGENT", "DrToke/1.0 (+https://drtoke.in/about)"),
 		ScrapeRateLimitMS: getenvInt("SCRAPE_RATE_LIMIT_MS", 2000),
+		TrustedProxyCIDRs: getenv("TRUSTED_PROXY_CIDRS", ""),
 	}
 
 	var missing []string

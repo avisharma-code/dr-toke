@@ -13,6 +13,7 @@ import (
 	"github.com/dr-toke/api/internal/api"
 	"github.com/dr-toke/api/internal/config"
 	"github.com/dr-toke/api/internal/db"
+	"github.com/dr-toke/api/internal/jobs"
 )
 
 func main() {
@@ -22,7 +23,7 @@ func main() {
 
 	cfg, err := config.Load()
 	if err != nil {
-		slog.Error("config error", "err", err)
+		slog.Error("config", "err", err)
 		os.Exit(1)
 	}
 
@@ -31,17 +32,28 @@ func main() {
 
 	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
-		slog.Error("database connection failed", "err", err)
+		slog.Error("db connect", "err", err)
 		os.Exit(1)
 	}
 	defer pool.Close()
 
 	if err := db.Migrate(ctx, pool); err != nil {
-		slog.Error("migrations failed", "err", err)
+		slog.Error("migrations", "err", err)
 		os.Exit(1)
 	}
 
-	router := api.NewRouter(cfg, pool)
+	riverClient, err := jobs.New(ctx, pool, cfg)
+	if err != nil {
+		slog.Error("river client", "err", err)
+		os.Exit(1)
+	}
+
+	if err := riverClient.Start(ctx); err != nil {
+		slog.Error("river start", "err", err)
+		os.Exit(1)
+	}
+
+	router := api.NewRouter(cfg, pool, riverClient)
 
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%s", cfg.Port),
@@ -54,7 +66,7 @@ func main() {
 	go func() {
 		slog.Info("server starting", "port", cfg.Port, "env", cfg.Env)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			slog.Error("server error", "err", err)
+			slog.Error("server", "err", err)
 			os.Exit(1)
 		}
 	}()
@@ -62,11 +74,11 @@ func main() {
 	<-ctx.Done()
 	slog.Info("shutting down")
 
+	riverClient.Stop(context.Background()) //nolint:errcheck
+
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		slog.Error("shutdown error", "err", err)
-	}
+	_ = srv.Shutdown(shutdownCtx)
 
 	slog.Info("stopped")
 }
