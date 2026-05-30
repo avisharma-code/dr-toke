@@ -59,6 +59,8 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rc *river.Client[pgx.Tx]) h
 		r.Get("/review-queue",                 h.ListReviewQueue)
 		r.Post("/review-queue/{id}/approve",   h.ApproveReview)
 		r.Post("/review-queue/{id}/reject",    h.RejectReview)
+		r.Get("/brands/pending",               h.ListPendingBrands)
+		r.Post("/brands/{slug}/approve",       h.ApproveBrand)
 	})
 
 	return r
