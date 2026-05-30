@@ -40,5 +40,10 @@ infra/i2pd/*.dat
 *.db
 *.sqlite
 
-# Go binaries
+# Go
+apps/api/tmp/
 apps/api/bin/
+apps/api/internal/db/generated/
+
+# MinIO / object store local data
+.minio-data/
