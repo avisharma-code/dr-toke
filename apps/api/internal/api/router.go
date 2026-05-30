@@ -37,7 +37,8 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rc *river.Client[pgx.Tx]) h
 		MaxAge:           300,
 	}))
 
-	r.Get("/healthz", h.Health)
+	r.Get("/healthz",   h.Health)
+	r.Get("/dashboard", h.Dashboard)
 
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/products",      h.ListProducts)

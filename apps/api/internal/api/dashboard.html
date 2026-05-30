@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dr Toke — Dev Dashboard</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg:#0d0d0d; --bg2:#161616; --bg3:#1f1f1f;
+    --gold:#c8a84b; --green:#3a7a2f; --red:#e05a4a;
+    --cream:#ddd6c8; --muted:#888; --border:rgba(255,255,255,0.08);
+  }
+  body { background:var(--bg); color:var(--cream); font:13px/1.5 'SF Mono','Fira Code',monospace; }
+  a { color:var(--gold); text-decoration:none; }
+
+  header { position:sticky; top:0; z-index:10; background:var(--bg2); border-bottom:1px solid var(--border); padding:10px 20px; display:flex; align-items:center; gap:24px; }
+  header h1 { font-size:14px; color:var(--gold); letter-spacing:.1em; flex-shrink:0; }
+  .tabs { display:flex; gap:4px; }
+  .tab { padding:5px 14px; border:1px solid var(--border); border-radius:3px; cursor:pointer; font:inherit; font-size:12px; background:transparent; color:var(--muted); transition:.15s; }
+  .tab.active { border-color:var(--gold); color:var(--gold); background:rgba(200,168,75,.08); }
+  .badge { background:var(--gold); color:#000; border-radius:20px; padding:1px 7px; font-size:11px; margin-left:6px; }
+  .stat-bar { margin-left:auto; display:flex; gap:20px; font-size:11px; color:var(--muted); }
+
+  main { padding:16px 20px; }
+  .panel { display:none; }
+  .panel.active { display:block; }
+
+  .filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; align-items:center; }
+  .filters select, .filters input[type=text] { background:var(--bg2); border:1px solid var(--border); color:var(--cream); padding:5px 10px; border-radius:3px; font:inherit; font-size:12px; }
+  .btn { padding:5px 14px; border:1px solid var(--border); border-radius:3px; cursor:pointer; font:inherit; font-size:12px; background:transparent; color:var(--cream); }
+  .btn:hover { border-color:var(--gold); color:var(--gold); }
+  .btn.approve { border-color:var(--green); color:#6dba5e; }
+  .btn.approve:hover { background:var(--green); color:#fff; }
+  .btn.reject { border-color:var(--red); color:var(--red); }
+  .btn.reject:hover { background:var(--red); color:#fff; }
+
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:10px; }
+  .card { background:var(--bg2); border:1px solid var(--border); border-radius:4px; padding:12px 14px; }
+  .card:hover { border-color:rgba(200,168,75,.3); }
+  .card-top { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px; }
+  .card-name { font-size:12px; font-weight:600; color:var(--cream); line-height:1.35; max-width:220px; }
+  .pmg { font-size:16px; font-weight:700; color:var(--gold); white-space:nowrap; }
+  .card-brand { font-size:11px; color:var(--muted); margin-bottom:8px; }
+  .card-meta { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+  .tag { font-size:10px; padding:2px 7px; border-radius:2px; border:1px solid; }
+  .tag.cat  { border-color:rgba(58,122,47,.5); color:#6dba5e; background:rgba(58,122,47,.1); }
+  .tag.ext  { border-color:rgba(200,168,75,.4); color:var(--gold); background:rgba(200,168,75,.08); }
+  .tag.src  { border-color:var(--border); color:var(--muted); }
+  .tag.rx   { border-color:rgba(224,90,74,.5); color:var(--red); background:rgba(224,90,74,.08); }
+  .tag.oos  { border-color:var(--border); color:var(--red); }
+  .price-row { display:flex; justify-content:space-between; align-items:center; margin-top:8px; font-size:11px; }
+  .price-inr { color:var(--cream); font-weight:600; font-size:13px; }
+  .price-detail { color:var(--muted); }
+
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th { text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); color:var(--muted); font-weight:600; font-size:11px; letter-spacing:.05em; text-transform:uppercase; }
+  td { padding:8px 10px; border-bottom:1px solid rgba(255,255,255,.04); vertical-align:top; }
+  tr:hover td { background:var(--bg3); }
+  .pill { display:inline-block; padding:1px 7px; border-radius:20px; font-size:10px; font-weight:600; }
+  .pill.yes { background:rgba(58,122,47,.25); color:#6dba5e; }
+  .pill.no  { background:rgba(255,255,255,.06); color:var(--muted); }
+
+  .queue-item { background:var(--bg2); border:1px solid var(--border); border-radius:4px; padding:12px 14px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .queue-info { flex:1; min-width:0; }
+  .queue-name { font-weight:600; font-size:12px; margin-bottom:3px; }
+  .queue-reason { display:inline-block; margin-top:5px; padding:1px 7px; border-radius:2px; font-size:10px; border:1px solid rgba(200,168,75,.4); color:var(--gold); }
+  .queue-prices { font-size:11px; color:var(--muted); margin-top:4px; }
+  .queue-actions { display:flex; gap:6px; flex-shrink:0; align-items:center; }
+
+  .pending-brand { display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:var(--bg2); border:1px solid var(--border); border-radius:4px; margin-bottom:6px; }
+  .pending-slug { font-weight:600; font-size:12px; }
+  .pending-count { color:var(--muted); font-size:11px; }
+  .approve-form { display:flex; gap:8px; align-items:center; }
+  .approve-form label { font-size:11px; color:var(--muted); display:flex; align-items:center; gap:4px; cursor:pointer; }
+
+  .pagination { display:flex; gap:6px; margin-top:16px; align-items:center; font-size:12px; color:var(--muted); }
+  .empty { padding:40px; text-align:center; color:var(--muted); }
+  .loading { padding:20px; text-align:center; color:var(--muted); }
+  #admin-key-bar { background:var(--bg3); border-bottom:1px solid var(--border); padding:8px 20px; font-size:11px; display:flex; gap:10px; align-items:center; color:var(--muted); }
+  #admin-key-bar input { background:var(--bg); border:1px solid var(--border); color:var(--cream); padding:3px 8px; border-radius:3px; font:inherit; width:220px; }
+</style>
+</head>
+<body>
+
+<div id="admin-key-bar">
+  Admin key:
+  <input type="password" id="admin-key" placeholder="letsgoooo">
+</div>
+
+<header>
+  <h1>DR TOKE / CATALOG</h1>
+  <div class="tabs">
+    <button class="tab active" data-panel="products">Products <span class="badge" id="products-count">…</span></button>
+    <button class="tab" data-panel="brands">Brands <span class="badge" id="brands-count">…</span></button>
+    <button class="tab" data-panel="queue">Review Queue <span class="badge" id="queue-count" style="background:#e05a4a">…</span></button>
+    <button class="tab" data-panel="pending">Pending Brands <span class="badge" id="pending-count" style="background:#888">…</span></button>
+  </div>
+  <div class="stat-bar" id="stat-bar"></div>
+</header>
+
+<!-- PRODUCTS -->
+<div class="panel active" id="panel-products">
+  <main>
+    <div class="filters">
+      <select id="f-category">
+        <option value="">All categories</option>
+        <option value="tincture">Tincture / Oil</option>
+        <option value="edible">Edible</option>
+        <option value="topical">Topical</option>
+        <option value="smokable">Smokable</option>
+        <option value="vapeable">Vapeable</option>
+        <option value="nutrition">Nutrition</option>
+        <option value="pet">Pet</option>
+        <option value="beverage">Beverage</option>
+      </select>
+      <select id="f-extract">
+        <option value="">All extract types</option>
+        <option value="full_spectrum">Full Spectrum</option>
+        <option value="broad_spectrum">Broad Spectrum</option>
+        <option value="isolate">Isolate</option>
+        <option value="vijaya">Vijaya</option>
+      </select>
+      <select id="f-brand"><option value="">All brands</option></select>
+      <select id="f-sort">
+        <option value="value">Best ₹/mg</option>
+        <option value="price">Lowest price</option>
+        <option value="new">Newest</option>
+      </select>
+      <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:5px;cursor:pointer;">
+        <input type="checkbox" id="f-rx"> Rx only
+      </label>
+      <button class="btn" id="products-refresh">Refresh</button>
+      <span id="products-status" style="font-size:11px;color:var(--muted)"></span>
+    </div>
+    <div id="products-grid" class="grid"></div>
+    <div class="pagination" id="products-pagination"></div>
+  </main>
+</div>
+
+<!-- BRANDS -->
+<div class="panel" id="panel-brands">
+  <main>
+    <table>
+      <thead><tr>
+        <th>Brand</th><th>Location</th><th>Ayush</th><th>FSSAI</th><th>COA</th><th>Products</th><th>Last verified</th>
+      </tr></thead>
+      <tbody id="brands-tbody"></tbody>
+    </table>
+  </main>
+</div>
+
+<!-- REVIEW QUEUE -->
+<div class="panel" id="panel-queue">
+  <main>
+    <div class="filters">
+      <span style="font-size:12px;color:var(--muted)">Products flagged by the compliance filter — review before they enter the catalogue</span>
+      <button class="btn" id="queue-refresh">Refresh</button>
+    </div>
+    <div id="queue-list"></div>
+  </main>
+</div>
+
+<!-- PENDING BRANDS -->
+<div class="panel" id="panel-pending">
+  <main>
+    <div class="filters">
+      <span style="font-size:12px;color:var(--muted)">Brands found by scrapers, not yet verified. Check official portals before approving.</span>
+      <button class="btn" id="pending-refresh">Refresh</button>
+    </div>
+    <div id="pending-list"></div>
+  </main>
+</div>
+
+<script>
+'use strict';
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** Escape text for safe insertion into text nodes. Never pass to innerHTML. */
+function t(val) {
+  return document.createTextNode(String(val ?? ''));
+}
+
+/** Only allow http/https URLs. Everything else becomes '#'. */
+function safeUrl(url) {
+  if (!url) return '#';
+  try {
+    const u = new URL(String(url));
+    return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '#';
+  } catch { return '#'; }
+}
+
+/** Create an element with optional classes and text content. */
+function el(tag, cls, textContent) {
+  const e = document.createElement(tag);
+  if (cls)         e.className = cls;
+  if (textContent != null) e.appendChild(t(textContent));
+  return e;
+}
+
+/** Format ₹ price. */
+function inr(n) { return n != null ? '₹' + Math.round(n).toLocaleString('en-IN') : '—'; }
+
+/** Format ₹/mg. */
+function pmg(n) { return n != null ? '₹' + Number(n).toFixed(2) + '/mg' : '—'; }
+
+// ── Admin key ─────────────────────────────────────────────────────────────────
+
+const keyInput = document.getElementById('admin-key');
+keyInput.value = localStorage.getItem('dt_admin_key') || '';
+keyInput.addEventListener('change', () => localStorage.setItem('dt_admin_key', keyInput.value));
+
+function adminHeaders() {
+  return { 'Authorization': 'Bearer ' + (keyInput.value.trim() || 'letsgoooo'), 'Content-Type': 'application/json' };
+}
+
+// ── Tab navigation ────────────────────────────────────────────────────────────
+
+const loaders = { products: loadProducts, brands: loadBrands, queue: loadQueue, pending: loadPending };
+
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const name = btn.dataset.panel;
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    document.getElementById('panel-' + name).classList.add('active');
+    btn.classList.add('active');
+    loaders[name]?.();
+  });
+});
+
+// ── Stats ─────────────────────────────────────────────────────────────────────
+
+async function loadStats() {
+  try {
+    const [pr, br] = await Promise.all([
+      fetch('/api/products?limit=1').then(r => r.json()),
+      fetch('/api/brands').then(r => r.json()),
+    ]);
+    document.getElementById('products-count').textContent = pr.total ?? 0;
+    document.getElementById('brands-count').textContent   = (br.brands ?? []).length;
+  } catch {}
+
+  try {
+    const q = await fetch('/admin/review-queue', { headers: adminHeaders() }).then(r => r.json());
+    document.getElementById('queue-count').textContent = q.total ?? 0;
+  } catch {}
+
+  try {
+    const p = await fetch('/admin/brands/pending', { headers: adminHeaders() }).then(r => r.json());
+    document.getElementById('pending-count').textContent = (p.pending_brands ?? []).length;
+  } catch {}
+}
+
+// ── Products ──────────────────────────────────────────────────────────────────
+
+let currentPage = 1;
+
+document.getElementById('products-refresh').addEventListener('click', loadProducts);
+document.getElementById('f-category').addEventListener('change', () => { currentPage = 1; loadProducts(); });
+document.getElementById('f-extract').addEventListener('change',  () => { currentPage = 1; loadProducts(); });
+document.getElementById('f-brand').addEventListener('change',    () => { currentPage = 1; loadProducts(); });
+document.getElementById('f-sort').addEventListener('change',     () => { currentPage = 1; loadProducts(); });
+document.getElementById('f-rx').addEventListener('change',       () => { currentPage = 1; loadProducts(); });
+
+async function loadProducts() {
+  const status = document.getElementById('products-status');
+  status.textContent = 'Loading…';
+
+  const params = new URLSearchParams({
+    sort:  document.getElementById('f-sort').value,
+    limit: 48,
+    page:  currentPage,
+  });
+  const cat   = document.getElementById('f-category').value;
+  const ext   = document.getElementById('f-extract').value;
+  const brand = document.getElementById('f-brand').value;
+  if (cat)   params.set('category', cat);
+  if (ext)   params.set('extract',  ext);
+  if (brand) params.set('brand',    brand);
+
+  const data = await fetch('/api/products?' + params).then(r => r.json()).catch(() => ({ products: [], total: 0 }));
+  let products = data.products ?? [];
+
+  if (document.getElementById('f-rx').checked) {
+    products = products.filter(p => p.prescription_required);
+  }
+
+  document.getElementById('products-count').textContent = data.total;
+  status.textContent = `${data.total} products · page ${currentPage}`;
+
+  const grid = document.getElementById('products-grid');
+  grid.replaceChildren();
+
+  if (!products.length) {
+    grid.appendChild(el('div', 'empty', 'No products found.'));
+    return;
+  }
+
+  products.forEach(p => {
+    const card = el('div', 'card');
+
+    // Top row: name + ₹/mg
+    const top = el('div', 'card-top');
+    top.appendChild(el('div', 'card-name', p.name));
+    top.appendChild(el('div', 'pmg', pmg(p.best_price_per_mg)));
+    card.appendChild(top);
+
+    // Brand + size
+    const size = [p.concentration_mg ? p.concentration_mg + 'mg' : '', p.volume_ml ? p.volume_ml + 'ml' : ''].filter(Boolean).join(' / ');
+    const brand = (p.brand?.name ?? '') + (size ? ' · ' + size : '');
+    card.appendChild(el('div', 'card-brand', brand));
+
+    // Tags
+    const meta = el('div', 'card-meta');
+    const addTag = (cls, text) => { if (text) meta.appendChild(el('span', 'tag ' + cls, text)); };
+    addTag('cat', p.category);
+    if (p.extract_type && p.extract_type !== 'unknown') addTag('ext', p.extract_type.replace(/_/g, ' '));
+    addTag('src', p.best_listing?.source);
+    if (p.prescription_required) addTag('rx', 'Rx required');
+    if (!p.in_stock)             addTag('oos', 'out of stock');
+    card.appendChild(meta);
+
+    // Price row
+    const priceRow = el('div', 'price-row');
+    priceRow.appendChild(el('span', 'price-inr', inr(p.best_price_inr)));
+    const compliance = [p.brand?.ayush ? 'Ayush' : '', p.brand?.fssai ? 'FSSAI' : ''].filter(Boolean).join(' · ');
+    priceRow.appendChild(el('span', 'price-detail', compliance));
+    card.appendChild(priceRow);
+
+    grid.appendChild(card);
+  });
+
+  // Pagination
+  const pag   = document.getElementById('products-pagination');
+  const pages = Math.ceil(data.total / 48);
+  pag.replaceChildren();
+  if (pages > 1) {
+    if (currentPage > 1) {
+      const prev = el('button', 'btn', '← Prev');
+      prev.addEventListener('click', () => { currentPage--; loadProducts(); window.scrollTo(0, 0); });
+      pag.appendChild(prev);
+    }
+    pag.appendChild(t(`Page ${currentPage} of ${pages}`));
+    if (currentPage < pages) {
+      const next = el('button', 'btn', 'Next →');
+      next.addEventListener('click', () => { currentPage++; loadProducts(); window.scrollTo(0, 0); });
+      pag.appendChild(next);
+    }
+  }
+}
+
+// ── Brands ────────────────────────────────────────────────────────────────────
+
+async function loadBrands() {
+  const data   = await fetch('/api/brands').then(r => r.json()).catch(() => ({ brands: [] }));
+  const brands = data.brands ?? [];
+
+  // Populate brand filter
+  const sel = document.getElementById('f-brand');
+  const existing = new Set(Array.from(sel.options).map(o => o.value));
+  brands.forEach(b => {
+    if (!existing.has(b.slug)) {
+      const opt = document.createElement('option');
+      opt.value = b.slug;
+      opt.appendChild(t(b.name));
+      sel.appendChild(opt);
+    }
+  });
+
+  document.getElementById('brands-count').textContent = brands.length;
+  const tbody = document.getElementById('brands-tbody');
+  tbody.replaceChildren();
+
+  brands.forEach(b => {
+    const tr = document.createElement('tr');
+
+    const tdName = document.createElement('td');
+    const nameB  = el('b', '', b.name);
+    const slug   = el('span', '', b.slug);
+    slug.style.cssText = 'color:var(--muted);font-size:10px;display:block';
+    tdName.appendChild(nameB);
+    tdName.appendChild(slug);
+    tr.appendChild(tdName);
+
+    tr.appendChild(el('td', '', [b.city, b.state].filter(Boolean).join(', ') || '—'));
+    const tdAyush = document.createElement('td');
+    tdAyush.appendChild(el('span', 'pill ' + (b.ayush ? 'yes' : 'no'), b.ayush ? 'Ayush' : '—'));
+    tr.appendChild(tdAyush);
+    const tdFssai = document.createElement('td');
+    tdFssai.appendChild(el('span', 'pill ' + (b.fssai ? 'yes' : 'no'), b.fssai ? 'FSSAI' : '—'));
+    tr.appendChild(tdFssai);
+    const tdCoa = document.createElement('td');
+    tdCoa.appendChild(el('span', 'pill ' + (b.coa_available ? 'yes' : 'no'), b.coa_available ? 'Yes' : '—'));
+    tr.appendChild(tdCoa);
+    tr.appendChild(el('td', '', b.product_count));
+    const tdVer = el('td', '', b.last_verified ?? '—');
+    tdVer.style.color = 'var(--muted)';
+    tr.appendChild(tdVer);
+
+    tbody.appendChild(tr);
+  });
+}
+
+// ── Review Queue ──────────────────────────────────────────────────────────────
+
+document.getElementById('queue-refresh').addEventListener('click', loadQueue);
+
+const queueList = document.getElementById('queue-list');
+queueList.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const id     = btn.dataset.id;
+  const action = btn.dataset.action;
+  if (!id || !action) return;
+  btn.disabled = true;
+  const row = queueList.querySelector(`[data-row-id="${CSS.escape(id)}"]`);
+  if (row) row.style.opacity = '0.4';
+  try {
+    await fetch(`/admin/review-queue/${encodeURIComponent(id)}/${action}`, { method: 'POST', headers: adminHeaders() });
+    row?.remove();
+    loadStats();
+  } catch { if (btn) btn.disabled = false; }
+});
+
+async function loadQueue() {
+  queueList.replaceChildren(el('div', 'loading', 'Loading…'));
+  const data  = await fetch('/admin/review-queue', { headers: adminHeaders() }).then(r => r.json()).catch(() => ({ items: [], total: 0 }));
+  const items = data.items ?? [];
+  document.getElementById('queue-count').textContent = data.total ?? 0;
+
+  queueList.replaceChildren();
+  if (!items.length) { queueList.appendChild(el('div', 'empty', 'Queue empty — all products reviewed.')); return; }
+
+  items.slice(0, 100).forEach(item => {
+    const row = el('div', 'queue-item');
+    row.dataset.rowId = String(item.id ?? '');
+
+    const info = el('div', 'queue-info');
+    info.appendChild(el('div', 'queue-name', item.name ?? '—'));
+
+    // Safe URL link
+    const urlEl = el('div', '');
+    urlEl.style.fontSize = '11px';
+    urlEl.style.color    = 'var(--muted)';
+    const link = document.createElement('a');
+    link.href   = safeUrl(item.source_url);
+    link.target = '_blank';
+    link.rel    = 'noopener noreferrer';
+    link.appendChild(t(item.source_url ?? ''));
+    urlEl.appendChild(link);
+    info.appendChild(urlEl);
+
+    const reason = el('span', 'queue-reason', (item.reason ?? '') + (item.detail ? ': ' + item.detail : ''));
+    info.appendChild(reason);
+
+    const priceStr = [
+      item.brand_slug  ? 'brand: ' + item.brand_slug : '',
+      item.price_inr   ? inr(item.price_inr)         : '',
+      item.price_per_mg != null ? pmg(item.price_per_mg) : '',
+    ].filter(Boolean).join(' · ');
+    if (priceStr) info.appendChild(el('div', 'queue-prices', priceStr));
+
+    row.appendChild(info);
+
+    // Action buttons use data attributes — no inline handlers
+    const actions = el('div', 'queue-actions');
+    const approve = el('button', 'btn approve', '✓ Approve');
+    approve.dataset.action = 'approve';
+    approve.dataset.id     = String(item.id ?? '');
+    const reject = el('button', 'btn reject', '✗ Reject');
+    reject.dataset.action = 'reject';
+    reject.dataset.id     = String(item.id ?? '');
+    actions.appendChild(approve);
+    actions.appendChild(reject);
+    row.appendChild(actions);
+
+    queueList.appendChild(row);
+  });
+
+  if (items.length > 100) {
+    queueList.appendChild(el('div', 'empty', `Showing first 100 of ${items.length} items.`));
+  }
+}
+
+// ── Pending Brands ────────────────────────────────────────────────────────────
+
+document.getElementById('pending-refresh').addEventListener('click', loadPending);
+
+const pendingList = document.getElementById('pending-list');
+pendingList.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-approve-slug]');
+  if (!btn) return;
+  const slug = btn.dataset.approveSlug;
+  if (!slug) return;
+  btn.disabled = true;
+
+  // Read checkboxes stored on the row via data attributes
+  const row   = pendingList.querySelector(`[data-brand-row="${CSS.escape(slug)}"]`);
+  const ayush = row?.querySelector('[data-chk="ayush"]')?.checked ?? false;
+  const fssai = row?.querySelector('[data-chk="fssai"]')?.checked ?? false;
+  const coa   = row?.querySelector('[data-chk="coa"]')?.checked   ?? false;
+
+  if (row) row.style.opacity = '0.4';
+  try {
+    await fetch(`/admin/brands/${encodeURIComponent(slug)}/approve`, {
+      method: 'POST',
+      headers: adminHeaders(),
+      body: JSON.stringify({ ayush, fssai, coa_available: coa }),
+    });
+    row?.remove();
+    loadStats();
+  } catch { btn.disabled = false; }
+});
+
+async function loadPending() {
+  pendingList.replaceChildren(el('div', 'loading', 'Loading…'));
+  const data   = await fetch('/admin/brands/pending', { headers: adminHeaders() }).then(r => r.json()).catch(() => ({ pending_brands: [] }));
+  const brands = data.pending_brands ?? [];
+  document.getElementById('pending-count').textContent = brands.length;
+
+  pendingList.replaceChildren();
+  if (!brands.length) { pendingList.appendChild(el('div', 'empty', 'No pending brands.')); return; }
+
+  // Verification links built once, not repeated per brand
+  const verifyLinks = document.createDocumentFragment();
+  const makeLink = (href, label) => {
+    const a = document.createElement('a');
+    a.href   = safeUrl(href);
+    a.target = '_blank';
+    a.rel    = 'noopener noreferrer';
+    a.className = 'btn';
+    a.style.fontSize = '10px';
+    a.appendChild(t(label));
+    return a;
+  };
+
+  brands.forEach(b => {
+    const row = el('div', 'pending-brand');
+    row.dataset.brandRow = String(b.slug ?? '');
+
+    const info = el('div', '');
+    info.appendChild(el('div', 'pending-slug', b.slug));
+    info.appendChild(el('div', 'pending-count', (b.queued_products ?? 0) + ' products waiting'));
+    row.appendChild(info);
+
+    const form = el('div', 'approve-form');
+
+    const mkCheck = (key, label) => {
+      const lbl = document.createElement('label');
+      lbl.className = '';
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.dataset.chk = key;
+      lbl.appendChild(chk);
+      lbl.appendChild(t(' ' + label));
+      lbl.style.cssText = 'font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer';
+      return lbl;
+    };
+    form.appendChild(mkCheck('ayush', 'Ayush'));
+    form.appendChild(mkCheck('fssai', 'FSSAI'));
+    form.appendChild(mkCheck('coa',   'COA'));
+
+    const approveBtn = el('button', 'btn approve', 'Approve + queue products');
+    approveBtn.dataset.approveSlug = String(b.slug ?? '');
+    form.appendChild(approveBtn);
+    form.appendChild(makeLink('https://ayush.gov.in',           'Verify Ayush ↗'));
+    form.appendChild(makeLink('https://foscos.fssai.gov.in',    'Verify FSSAI ↗'));
+
+    row.appendChild(form);
+    pendingList.appendChild(row);
+  });
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+loadProducts();
+loadBrands();
+loadStats();
+</script>
+</body>
+</html>
