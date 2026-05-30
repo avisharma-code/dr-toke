@@ -34,14 +34,14 @@ func (w *ScrapeWorker) SetClient(c *river.Client[pgx.Tx]) { w.client = c }
 func (w *ScrapeWorker) Work(ctx context.Context, job *river.Job[ScrapeArgs]) error {
 	slog.Info("scrape job started", "source", job.Args.Source, "type", job.Args.Type)
 
-	s := scraperForSource(job.Args.Source, w.Cfg)
-	if s == nil {
-		return fmt.Errorf("unknown scraper source: %s", job.Args.Source)
+	s, err := scraper.New(job.Args.Source, w.Cfg.ScrapeUserAgent, w.Cfg.ScrapeRateLimitMS)
+	if err != nil {
+		return fmt.Errorf("scrape job: %w", err)
 	}
 
 	var inserted, updated int
 
-	err := s.ScrapeAll(ctx, func(p scraper.RawProduct) error {
+	err = s.ScrapeAll(ctx, func(p scraper.RawProduct) error {
 		rawDataJSON, err := json.Marshal(p.RawData)
 		if err != nil {
 			rawDataJSON = []byte("{}")
@@ -103,14 +103,6 @@ func (w *ScrapeWorker) Work(ctx context.Context, job *river.Job[ScrapeArgs]) err
 	return err
 }
 
-func scraperForSource(source string, cfg *config.Config) scraper.Scraper {
-	switch source {
-	case "itshemp":
-		return scraper.NewItsHemp(cfg.ScrapeUserAgent, cfg.ScrapeRateLimitMS)
-	default:
-		return nil
-	}
-}
 
 func nullStr(s string) *string {
 	if s == "" {

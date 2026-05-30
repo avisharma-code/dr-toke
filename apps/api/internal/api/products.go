@@ -22,25 +22,26 @@ type BrandSummary struct {
 }
 
 type Product struct {
-	ID              string          `json:"id"`
-	Name            string          `json:"name"`
-	Slug            string          `json:"slug"`
-	Brand           BrandSummary    `json:"brand"`
-	Category        string          `json:"category"`
-	ExtractType     string          `json:"extract_type"`
-	CarrierOil      string          `json:"carrier_oil"`
-	ConcentrationMG *float64        `json:"concentration_mg"`
-	VolumeML        *float64        `json:"volume_ml"`
-	WeightG         *float64        `json:"weight_g,omitempty"`
-	BestPriceINR    *float64        `json:"best_price_inr"`
-	BestPricePMG    *float64        `json:"best_price_per_mg"`
-	BestListing     *ProductListing `json:"best_listing"`
-	OtherListings   []ProductListing `json:"other_listings"`
-	ImageURL        *string         `json:"image_url"`
-	COAAvailable    bool            `json:"coa_available"`
-	COAUrl          *string         `json:"coa_url,omitempty"`
-	InStock         bool            `json:"in_stock"`
-	FirstSeenAt     string          `json:"first_seen_at"`
+	ID                   string           `json:"id"`
+	Name                 string           `json:"name"`
+	Slug                 string           `json:"slug"`
+	Brand                BrandSummary     `json:"brand"`
+	Category             string           `json:"category"`
+	ExtractType          string           `json:"extract_type"`
+	CarrierOil           string           `json:"carrier_oil"`
+	ConcentrationMG      *float64         `json:"concentration_mg"`
+	VolumeML             *float64         `json:"volume_ml"`
+	WeightG              *float64         `json:"weight_g,omitempty"`
+	BestPriceINR         *float64         `json:"best_price_inr"`
+	BestPricePMG         *float64         `json:"best_price_per_mg"`
+	BestListing          *ProductListing  `json:"best_listing"`
+	OtherListings        []ProductListing `json:"other_listings"`
+	ImageURL             *string          `json:"image_url"`
+	COAAvailable         bool             `json:"coa_available"`
+	COAUrl               *string          `json:"coa_url,omitempty"`
+	InStock              bool             `json:"in_stock"`
+	PrescriptionRequired bool             `json:"prescription_required"`
+	FirstSeenAt          string           `json:"first_seen_at"`
 }
 
 // ListProducts handles GET /api/products

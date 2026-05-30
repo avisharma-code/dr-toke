@@ -37,6 +37,7 @@ func (w *DedupWorker) Work(ctx context.Context, job *river.Job[DedupArgs]) error
 		imageURL, rawDescription    string
 		concMG, volML, weightG      float64
 		priceINR                    float64
+		prescriptionRequired        bool
 	)
 	err := w.Pool.QueryRow(ctx, `
 		SELECT
@@ -46,7 +47,8 @@ func (w *DedupWorker) Work(ctx context.Context, job *river.Job[DedupArgs]) error
 			COALESCE(norm_carrier_oil,'unknown'), COALESCE(norm_fingerprint,''),
 			COALESCE(norm_image_url,''), COALESCE(raw_description,''),
 			COALESCE(norm_concentration_mg,0), COALESCE(norm_volume_ml,0),
-			COALESCE(norm_weight_g,0), COALESCE(norm_price_inr,0)
+			COALESCE(norm_weight_g,0), COALESCE(norm_price_inr,0),
+			COALESCE(norm_prescription_required, false)
 		FROM raw_products WHERE id = $1`, id,
 	).Scan(
 		&sourceSlug, &sourceURL,
@@ -55,6 +57,7 @@ func (w *DedupWorker) Work(ctx context.Context, job *river.Job[DedupArgs]) error
 		&carrierOil, &fingerprint,
 		&imageURL, &rawDescription,
 		&concMG, &volML, &weightG, &priceINR,
+		&prescriptionRequired,
 	)
 	if err != nil {
 		return err
@@ -90,19 +93,22 @@ func (w *DedupWorker) Work(ctx context.Context, job *river.Job[DedupArgs]) error
 		err = w.Pool.QueryRow(ctx, `
 			INSERT INTO product_clusters
 				(brand_id, canonical_name, slug, category, extract_type, carrier_oil,
-				 concentration_mg, volume_ml, weight_g, description, image_url, fingerprint)
+				 concentration_mg, volume_ml, weight_g, description, image_url,
+				 fingerprint, prescription_required)
 			VALUES ($1,$2,$3,$4::product_category,$5::extract_type,$6::carrier_oil_type,
 			        NULLIF($7::numeric,0), NULLIF($8::numeric,0), NULLIF($9::numeric,0),
-			        NULLIF($10,''), NULLIF($11,''), $12)
+			        NULLIF($10,''), NULLIF($11,''), $12, $13)
 			ON CONFLICT (slug) DO UPDATE SET
-				canonical_name = EXCLUDED.canonical_name,
-				updated_at     = now(),
-				last_seen_at   = now()
+				canonical_name         = EXCLUDED.canonical_name,
+				prescription_required  = EXCLUDED.prescription_required,
+				updated_at             = now(),
+				last_seen_at           = now()
 			RETURNING id`,
 			brandID, rawName, slug,
 			category, extractType, carrierOil,
 			concMG, volML, weightG,
 			rawDescription, imageURL, fingerprint,
+			prescriptionRequired,
 		).Scan(&clusterID)
 		if err != nil {
 			return err

@@ -126,3 +126,33 @@ func Slugify(s string) string {
 	s = regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(s, "-")
 	return strings.Trim(s, "-")
 }
+
+// IsPrescriptionRequired returns true for products that require a doctor's
+// prescription under state Ayush/Vijaya Extract licensing.
+// THC-dominant products, high-THC Vijaya extracts, and RSO pastes qualify.
+func IsPrescriptionRequired(name, description string) bool {
+	combined := strings.ToLower(name + " " + description)
+	for _, kw := range prescriptionKeywords {
+		if strings.Contains(combined, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+var prescriptionKeywords = []string{
+	"vijaya extract",
+	"vijaya leaf extract",
+	"thc",
+	"tetrahydrocannabinol",
+	"rso",
+	"rick simpson",
+	"prescription",
+	"doctor prescription",
+	"high thc",
+	"thc dominant",
+	"thc-dominant",
+	"dewaxed extract",
+	"cannabis extract paste",
+	"full extract cannabis oil",
+}
