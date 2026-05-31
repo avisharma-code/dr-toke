@@ -61,6 +61,7 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rc *river.Client[pgx.Tx]) h
 	r.Route("/admin", func(r chi.Router) {
 		r.Use(middleware.AdminOnly(cfg.AdminKey))
 		r.Post("/scrape/trigger",              h.TriggerScrape)
+		r.Post("/reprocess",                   h.Reprocess)
 		r.Get("/review-queue",                 h.ListReviewQueue)
 		r.Post("/review-queue/{id}/approve",   h.ApproveReview)
 		r.Post("/review-queue/{id}/reject",    h.RejectReview)

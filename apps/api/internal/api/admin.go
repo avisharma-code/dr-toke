@@ -16,6 +16,39 @@ type triggerScrapeRequest struct {
 	URL    string `json:"url,omitempty"`
 }
 
+// Reprocess handles POST /admin/reprocess
+// Re-runs the pipeline (normalise → compliance → dedup → best_deal) on all
+// already-scraped raw_products. Use after changing normalisation logic to
+// apply fixes without re-scraping every source.
+func (h *Handler) Reprocess(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.DB.Query(r.Context(), `SELECT id::text FROM raw_products`)
+	if err != nil {
+		Error(w, http.StatusInternalServerError, "query failed")
+		return
+	}
+	defer rows.Close()
+
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+
+	enqueued := 0
+	for _, id := range ids {
+		if _, err := h.River.Insert(r.Context(), jobs.NormaliseArgs{RawProductID: id}, nil); err == nil {
+			enqueued++
+		}
+	}
+
+	JSON(w, http.StatusAccepted, map[string]any{
+		"status":   "reprocessing",
+		"enqueued": enqueued,
+	})
+}
+
 // TriggerScrape handles POST /admin/scrape/trigger
 func (h *Handler) TriggerScrape(w http.ResponseWriter, r *http.Request) {
 	var req triggerScrapeRequest

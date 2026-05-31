@@ -78,6 +78,24 @@ func New(sourceSlug, userAgent string, rateLimitMS int) (Scraper, error) {
 			BrandSlug: "india-hemp-organics", UserAgent: userAgent, RateLimitMS: rateLimitMS,
 		}), nil
 
+	case "vedi-herbals":
+		return NewShopify(ShopifyConfig{
+			Source: "vedi-herbals", Domain: "vediherbals.com",
+			BrandSlug: "vedi-herbals", UserAgent: userAgent, RateLimitMS: rateLimitMS,
+		}), nil
+
+	case "india-hemp-and-co":
+		return NewShopify(ShopifyConfig{
+			Source: "india-hemp-and-co", Domain: "indiahempandco.com",
+			BrandSlug: "india-hemp-and-co", UserAgent: userAgent, RateLimitMS: rateLimitMS,
+		}), nil
+
+	case "hempstrol":
+		return NewShopify(ShopifyConfig{
+			Source: "hempstrol", Domain: "hempstrol.com",
+			BrandSlug: "hempstrol", UserAgent: userAgent, RateLimitMS: rateLimitMS,
+		}), nil
+
 	case "magiccann":
 		return NewWooCommerce(WooCommerceConfig{
 			Source: "magiccann", AllowedDomain: "magiccann.in",
@@ -110,6 +128,12 @@ func New(sourceSlug, userAgent string, rateLimitMS int) (Scraper, error) {
 		return NewShopify(ShopifyConfig{
 			Source: "cbdshopofindia", Domain: "cbdshopofindia.com",
 			VendorMap: cbdShopVendorMap, UserAgent: userAgent, RateLimitMS: rateLimitMS,
+		}), nil
+
+	case "cannameds":
+		return NewShopify(ShopifyConfig{
+			Source: "cannameds", Domain: "cannameds.in",
+			VendorMap: cbdStoreVendorMap, UserAgent: userAgent, RateLimitMS: rateLimitMS,
 		}), nil
 
 	default:

@@ -42,51 +42,66 @@ func (w *NormaliseWorker) Work(ctx context.Context, job *river.Job[NormaliseArgs
 	}
 
 	combined := rawName + " " + rawDesc
-	concMG := normaliser.ExtractMG(combined)
-	volML := normaliser.ExtractML(combined)
-	weightG := normaliser.ExtractWeightG(combined)
-	priceINR := normaliser.ExtractPriceINR(rawPrice)
-	category := normaliser.ClassifyCategory(rawName, rawCategory)
-	extractType := normaliser.ClassifyExtractType(combined)
-	carrierOil := normaliser.ClassifyCarrierOil(combined)
-	brandSlug := normaliser.Slugify(rawBrand)
 
+	// ── Cannabinoid extraction ─────────────────────────────────────────────────
+	cb := normaliser.ExtractCannabinoids(rawName, rawDesc)
+
+	// For ₹/mg on the cluster, use the most meaningful cannabinoid value
+	priceINR := normaliser.ExtractPriceINR(rawPrice)
 	var pricePMG *float64
-	if priceINR > 0 && concMG > 0 {
-		v := priceINR / concMG
+	if priceINR > 0 && cb.BestMG() > 0 {
+		v := priceINR / cb.BestMG()
 		pricePMG = &v
 	}
 
-	fingerprint := dedup.Fingerprint(brandSlug, rawName, volML, concMG)
-	prescriptionRequired := normaliser.IsPrescriptionRequired(rawName, rawDesc)
+	// ── Category (multi-tag) ───────────────────────────────────────────────────
+	cats := normaliser.ClassifyCategories(rawName, rawDesc, rawCategory)
+
+	// ── Other fields ───────────────────────────────────────────────────────────
+	volML    := normaliser.ExtractML(combined)
+	weightG  := normaliser.ExtractWeightG(combined)
+	carrier  := normaliser.ClassifyCarrierOil(combined)
+	brandSlug := normaliser.Slugify(rawBrand)
+	fp       := dedup.Fingerprint(brandSlug, rawName, volML, cb.BestMG())
+	rxReq    := normaliser.IsPrescriptionRequired(rawName, rawDesc)
+
+	// Extract type: use existing function but also consider cannabinoid type
+	extType  := normaliser.ClassifyExtractType(combined)
 
 	_, err = w.Pool.Exec(ctx, `
 		UPDATE raw_products SET
-			norm_brand_slug              = $2,
-			norm_category                = $3,
-			norm_extract_type            = $4,
-			norm_carrier_oil             = $5,
-			norm_concentration_mg        = NULLIF($6::numeric, 0),
-			norm_volume_ml               = NULLIF($7::numeric, 0),
-			norm_weight_g                = NULLIF($8::numeric, 0),
-			norm_price_inr               = NULLIF($9::numeric, 0),
-			norm_price_per_mg            = $10,
-			norm_image_url               = NULLIF($11, ''),
-			norm_fingerprint             = NULLIF($12, ''),
-			norm_prescription_required   = $13,
-			normalised                   = true
+			norm_brand_slug             = $2,
+			norm_category               = $3,
+			norm_categories             = $4,
+			norm_extract_type           = $5,
+			norm_carrier_oil            = $6,
+			norm_concentration_mg       = NULLIF($7::numeric, 0),
+			norm_volume_ml              = NULLIF($8::numeric, 0),
+			norm_weight_g               = NULLIF($9::numeric, 0),
+			norm_price_inr              = NULLIF($10::numeric, 0),
+			norm_price_per_mg           = $11,
+			norm_image_url              = NULLIF($12, ''),
+			norm_fingerprint            = NULLIF($13, ''),
+			norm_prescription_required  = $14,
+			norm_cbd_mg                 = NULLIF($15::numeric, 0),
+			norm_thc_mg                 = NULLIF($16::numeric, 0),
+			norm_total_cannabinoids_mg  = NULLIF($17::numeric, 0),
+			norm_concentration_type     = $18,
+			normalised                  = true
 		WHERE id = $1`,
 		id,
-		brandSlug, category, extractType, carrierOil,
-		concMG, volML, weightG, priceINR, pricePMG,
-		rawImageURL, fingerprint, prescriptionRequired,
+		brandSlug, normaliser.PrimaryCategory(cats), cats, extType, carrier,
+		cb.BestMG(), volML, weightG, priceINR, pricePMG,
+		rawImageURL, fp, rxReq,
+		cb.CBDMG, cb.THCMG, cb.TotalCannabinoidsMG, cb.ConcentrationType,
 	)
 	if err != nil {
 		return err
 	}
 
-	slog.Debug("normalised", "id", id, "brand", brandSlug, "cat", category,
-		"mg", concMG, "ml", volML, "₹", priceINR, "₹/mg", pricePMG)
+	slog.Debug("normalised", "id", id, "brand", brandSlug,
+		"cats", cats, "cbd_mg", cb.CBDMG, "thc_mg", cb.THCMG,
+		"total_mg", cb.TotalCannabinoidsMG, "type", cb.ConcentrationType)
 
 	_, err = w.client.Insert(ctx, ComplianceArgs{RawProductID: id}, nil)
 	return err

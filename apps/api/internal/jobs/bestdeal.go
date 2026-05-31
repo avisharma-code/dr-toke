@@ -26,26 +26,32 @@ func (w *BestDealWorker) SetClient(c *river.Client[pgx.Tx]) { w.client = c }
 func (w *BestDealWorker) Work(ctx context.Context, job *river.Job[BestDealArgs]) error {
 	clusterID := job.Args.ClusterID
 
-	// Recompute best price and best ₹/mg across all in-stock listings for this cluster.
-	// Also update in_stock on the cluster itself.
+	// ₹/mg is computed against the cluster's "best" cannabinoid mg:
+	// CBD if present, else THC, else total cannabinoids, else generic concentration_mg.
+	// Hemp-seed / nutrition products have no cannabinoid mg → price_per_mg stays NULL
+	// (₹/mg is meaningless for them, and the API surfaces that honestly).
 	_, err := w.Pool.Exec(ctx, `
 		UPDATE product_clusters pc
 		SET
 			best_price_inr    = sub.best_price,
-			best_price_per_mg = sub.best_price_per_mg,
+			best_price_per_mg = CASE
+				-- Only compute ₹/mg when we actually know the cannabinoid content.
+				-- unknown/hemp_seed types have no meaningful cannabinoid mg.
+				WHEN pc.concentration_type IN ('cbd','thc','total')
+				 AND COALESCE(pc.cbd_mg, pc.thc_mg, pc.total_cannabinoids_mg) > 0
+				THEN sub.best_price / COALESCE(pc.cbd_mg, pc.thc_mg, pc.total_cannabinoids_mg)
+				ELSE NULL
+			END,
 			best_source_slug  = sub.best_source,
 			in_stock          = (sub.best_price IS NOT NULL)
 		FROM (
 			SELECT
-				pl.cluster_id,
-				MIN(pl.price_inr)                                          AS best_price,
-				MIN(pl.price_inr / NULLIF(pc2.concentration_mg, 0))       AS best_price_per_mg,
-				(ARRAY_AGG(pl.source_slug ORDER BY pl.price_inr ASC))[1]  AS best_source
-			FROM product_listings pl
-			JOIN product_clusters pc2 ON pc2.id = pl.cluster_id
-			WHERE pl.cluster_id = $1
-			  AND pl.in_stock   = true
-			GROUP BY pl.cluster_id
+				cluster_id,
+				MIN(price_inr)                                          AS best_price,
+				(ARRAY_AGG(source_slug ORDER BY price_inr ASC))[1]     AS best_source
+			FROM product_listings
+			WHERE cluster_id = $1 AND in_stock = true AND price_inr > 0
+			GROUP BY cluster_id
 		) sub
 		WHERE pc.id = sub.cluster_id
 	`, clusterID)
@@ -53,7 +59,6 @@ func (w *BestDealWorker) Work(ctx context.Context, job *river.Job[BestDealArgs])
 		return err
 	}
 
-	// Read back the new values for logging
 	var bestPrice, bestPMG *float64
 	var bestSource *string
 	_ = w.Pool.QueryRow(ctx,
@@ -61,11 +66,6 @@ func (w *BestDealWorker) Work(ctx context.Context, job *river.Job[BestDealArgs])
 		 FROM product_clusters WHERE id=$1`, clusterID,
 	).Scan(&bestPrice, &bestPMG, &bestSource)
 
-	slog.Debug("best deal updated",
-		"cluster_id", clusterID,
-		"best_price_inr", bestPrice,
-		"best_price_per_mg", bestPMG,
-		"source", bestSource,
-	)
+	slog.Debug("best deal", "cluster", clusterID, "price", bestPrice, "per_mg", bestPMG, "src", bestSource)
 	return nil
 }

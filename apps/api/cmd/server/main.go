@@ -14,6 +14,7 @@ import (
 	"github.com/dr-toke/api/internal/config"
 	"github.com/dr-toke/api/internal/db"
 	"github.com/dr-toke/api/internal/jobs"
+	"github.com/dr-toke/api/internal/storage"
 )
 
 func main() {
@@ -42,7 +43,17 @@ func main() {
 		os.Exit(1)
 	}
 
-	riverClient, err := jobs.New(ctx, pool, cfg)
+	// MinIO — image storage (optional; pipeline degrades gracefully if unavailable)
+	minioClient, err := storage.NewMinioClient(cfg)
+	if err != nil {
+		slog.Warn("minio client init failed — images disabled", "err", err)
+		minioClient = nil
+	} else if err := storage.EnsureBucket(ctx, minioClient, cfg.MinioBucket); err != nil {
+		slog.Warn("minio bucket setup failed — images disabled", "err", err)
+		minioClient = nil
+	}
+
+	riverClient, err := jobs.New(ctx, pool, cfg, minioClient)
 	if err != nil {
 		slog.Error("river client", "err", err)
 		os.Exit(1)
