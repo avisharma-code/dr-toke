@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
-import type { LegalStatus } from "@dr-toke/data";
+import type { LegalStatus } from "@/lib/reference";
 
 const FILTERS: { key: LegalStatus | "all"; label: string }[] = [
   { key: "all",       label: "All States" },

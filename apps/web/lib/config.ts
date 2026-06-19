@@ -5,15 +5,19 @@
 export const TIER = (process.env.SITE_TIER ?? "clearnet") as "clearnet" | "onion"
 
 export const FEATURES = {
+  // Community is CLEARNET-first. Pseudonymous, no PII — so it's safe on clearnet.
+  // The onion tier only differs in privacy posture (no analytics, no affiliate links).
+  auth:             true,
+  reviews:          true,
+  forum:            true,
+  comments:         true,
+  priceTracker:     true,
+
   // Clearnet only
   affiliateLinks:   TIER === "clearnet",
   analytics:        TIER === "clearnet",
 
   // Onion only
-  auth:             TIER === "onion",
-  reviews:          TIER === "onion",
-  forum:            TIER === "onion",
-  priceTracker:     TIER === "onion",
   rawDataDumps:     TIER === "onion",
 
   // Both tiers

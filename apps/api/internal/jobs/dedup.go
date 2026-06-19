@@ -30,17 +30,17 @@ func (w *DedupWorker) Work(ctx context.Context, job *river.Job[DedupArgs]) error
 	id := job.Args.RawProductID
 
 	var (
-		sourceSlug, sourceURL    string
-		rawName, brandSlug       string
-		primaryCat, extractType  string
-		carrierOil, fingerprint  string
-		imageURL, rawDesc        string
-		concMG, volML, weightG   float64
-		priceINR                 float64
-		prescriptionRequired     bool
+		sourceSlug, sourceURL   string
+		rawName, brandSlug      string
+		primaryCat, extractType string
+		carrierOil, fingerprint string
+		imageURL, rawDesc       string
+		concMG, volML, weightG  float64
+		priceINR                float64
+		prescriptionRequired    bool
 		cbdMG, thcMG, totalMG   float64
-		concType                 string
-		categories               []string
+		concType                string
+		categories              []string
 	)
 
 	err := w.Pool.QueryRow(ctx, `
@@ -94,9 +94,15 @@ func (w *DedupWorker) Work(ctx context.Context, job *river.Job[DedupArgs]) error
 
 	// Best mg for ₹/mg: CBD first, then THC, then total
 	bestMG := cbdMG
-	if bestMG == 0 { bestMG = thcMG }
-	if bestMG == 0 { bestMG = totalMG }
-	if bestMG == 0 { bestMG = concMG }
+	if bestMG == 0 {
+		bestMG = thcMG
+	}
+	if bestMG == 0 {
+		bestMG = totalMG
+	}
+	if bestMG == 0 {
+		bestMG = concMG
+	}
 
 	// Check existing cluster by fingerprint
 	var clusterID string
@@ -122,6 +128,12 @@ func (w *DedupWorker) Work(ctx context.Context, job *river.Job[DedupArgs]) error
 				 $18, $19)
 			ON CONFLICT (slug) DO UPDATE SET
 				canonical_name        = EXCLUDED.canonical_name,
+				-- CRITICAL: refresh the fingerprint. Fingerprints include the
+				-- extracted mg, so any extraction change alters them; without
+				-- this, the cluster keeps the stale fingerprint forever, every
+				-- future lookup misses, and stale "orphan" clusters accumulate
+				-- with outdated categories still visible in the catalogue.
+				fingerprint           = EXCLUDED.fingerprint,
 				category              = EXCLUDED.category,
 				categories            = EXCLUDED.categories,
 				extract_type          = EXCLUDED.extract_type,
@@ -151,10 +163,37 @@ func (w *DedupWorker) Work(ctx context.Context, job *river.Job[DedupArgs]) error
 	} else if err != nil {
 		return err
 	} else {
-		_, _ = w.Pool.Exec(ctx,
-			`UPDATE product_clusters SET last_seen_at=now(), brand_verified=$2 WHERE id=$1`,
-			clusterID, brandVerified,
+		// Existing cluster (fingerprint match). Refresh ALL derived fields so
+		// re-running normalisation (e.g. after a classifier fix) actually takes
+		// effect — previously this only bumped last_seen_at, so reprocessing
+		// never corrected stale categories/cannabinoids.
+		_, err = w.Pool.Exec(ctx, `
+			UPDATE product_clusters SET
+				canonical_name        = $2,
+				category              = $3::product_category,
+				categories            = $4,
+				extract_type          = $5::extract_type,
+				carrier_oil           = $6::carrier_oil_type,
+				concentration_mg      = NULLIF($7::numeric,0),
+				volume_ml             = NULLIF($8::numeric,0),
+				weight_g              = NULLIF($9::numeric,0),
+				cbd_mg                = NULLIF($10::numeric,0),
+				thc_mg                = NULLIF($11::numeric,0),
+				total_cannabinoids_mg = NULLIF($12::numeric,0),
+				concentration_type    = $13,
+				image_url             = COALESCE(NULLIF($14,''), image_url),
+				prescription_required = $15,
+				brand_verified        = $16,
+				updated_at            = now(),
+				last_seen_at          = now()
+			WHERE id=$1`,
+			clusterID, rawName, primaryCat, categories, extractType, carrierOil,
+			concMG, volML, weightG, cbdMG, thcMG, totalMG, concType,
+			imageURL, prescriptionRequired, brandVerified,
 		)
+		if err != nil {
+			return err
+		}
 	}
 
 	// Upsert listing

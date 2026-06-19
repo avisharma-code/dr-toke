@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { AGGREGATORS } from "@dr-toke/data";
 import { BrandsGrid } from "@/components/brands/BrandsGrid";
+import { Aggregators } from "@/components/brands/Aggregators";
 
 export const metadata: Metadata = {
   title: "Verified Brand Directory",
@@ -33,27 +33,7 @@ export default function BrandsPage() {
         <p className="reveal text-[0.68rem] tracking-[0.18em] uppercase text-gold font-semibold mb-4">
           Shop Across Platforms
         </p>
-        <div
-          className="grid gap-4"
-          style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}
-        >
-          {AGGREGATORS.map((a, i) => (
-            <a
-              key={a.name}
-              href={a.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`card-hover reveal reveal-delay-${i + 1} rounded-[4px] p-5 bg-bg2 border border-[rgba(58,122,47,0.28)] block`}
-            >
-              <h3 className="font-display font-bold text-cream text-[1.1rem] mb-1">
-                {a.name} ↗
-              </h3>
-              <p className="text-[0.82rem] text-cream2 leading-relaxed">
-                {a.description}
-              </p>
-            </a>
-          ))}
-        </div>
+        <Aggregators cardBg="bg2" />
       </div>
     </main>
   );

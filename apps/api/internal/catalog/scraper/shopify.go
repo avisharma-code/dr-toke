@@ -50,24 +50,24 @@ func (s *Shopify) Source() string { return s.source }
 
 // shopifyProduct mirrors the Shopify /products.json product shape.
 type shopifyProduct struct {
-	ID          int64             `json:"id"`
-	Title       string            `json:"title"`
-	Handle      string            `json:"handle"`
-	BodyHTML    string            `json:"body_html"`
-	Vendor      string            `json:"vendor"`
-	ProductType string            `json:"product_type"`
-	Tags        []string          `json:"tags"`
-	Variants    []shopifyVariant  `json:"variants"`
-	Images      []shopifyImage    `json:"images"`
+	ID          int64            `json:"id"`
+	Title       string           `json:"title"`
+	Handle      string           `json:"handle"`
+	BodyHTML    string           `json:"body_html"`
+	Vendor      string           `json:"vendor"`
+	ProductType string           `json:"product_type"`
+	Tags        []string         `json:"tags"`
+	Variants    []shopifyVariant `json:"variants"`
+	Images      []shopifyImage   `json:"images"`
 }
 
 type shopifyVariant struct {
-	ID                   int64  `json:"id"`
-	Title                string `json:"title"`
-	Price                string `json:"price"`
-	SKU                  string `json:"sku"`
-	InventoryQuantity    int    `json:"inventory_quantity"`
-	InventoryPolicy      string `json:"inventory_policy"`
+	ID                int64  `json:"id"`
+	Title             string `json:"title"`
+	Price             string `json:"price"`
+	SKU               string `json:"sku"`
+	InventoryQuantity int    `json:"inventory_quantity"`
+	InventoryPolicy   string `json:"inventory_policy"`
 }
 
 type shopifyImage struct {
@@ -203,8 +203,14 @@ func (s *Shopify) toRawProducts(p shopifyProduct) []RawProduct {
 		rd["in_stock"] = inStock
 
 		out = append(out, RawProduct{
-			SourceSlug:  s.source,
-			SourceURL:   fmt.Sprintf("https://%s/products/%s", s.domain, p.Handle),
+			SourceSlug: s.source,
+			// CRITICAL: the variant id is part of the URL. raw_products upserts
+			// on (source_slug, source_url) — without this, every variant of a
+			// product overwrites the same row, leaving one row with the name of
+			// one size and the PRICE of another (a 15ml/4500mg listing showing
+			// the 3ml ₹999 price). ?variant= is also Shopify's canonical
+			// deep-link, so the stored URL opens the right size for buyers.
+			SourceURL:   fmt.Sprintf("https://%s/products/%s?variant=%d", s.domain, p.Handle, v.ID),
 			SourceSKU:   v.SKU,
 			Name:        name,
 			Brand:       brandSlug,
@@ -249,7 +255,7 @@ func (s *Shopify) fetchPage(ctx context.Context, url string) ([]shopifyProduct, 
 }
 
 var reHTMLTags = regexp.MustCompile(`<[^>]+>`)
-var reSpaces   = regexp.MustCompile(`\s+`)
+var reSpaces = regexp.MustCompile(`\s+`)
 
 func stripHTML(s string) string {
 	s = reHTMLTags.ReplaceAllString(s, " ")

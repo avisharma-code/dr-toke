@@ -5,14 +5,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Logo } from "@/components/ui/Logo";
-import { BrandCard } from "@/components/brands/BrandCard";
-import { BRANDS, STATES, ROA_METHODS, AGGREGATORS } from "@dr-toke/data";
+import { FeaturedBrands } from "@/components/brands/FeaturedBrands";
+import { Aggregators } from "@/components/brands/Aggregators";
+import { RoaTeaser } from "@/components/education/RoaTeaser";
+import { StatesTeaser } from "@/components/states/StatesTeaser";
 
 export const metadata: Metadata = {
   title: "Dr Toke — India's Guide to Legal Cannabis",
 };
 
-const FEATURED_BRANDS = BRANDS.slice(0, 4);
 const LEGAL_FACTS = [
   {
     icon: "📜",
@@ -37,8 +38,6 @@ const LEGAL_FACTS = [
 ];
 
 export default function HomePage() {
-  const legalStates = STATES.filter((s) => s.status === "legal").slice(0, 3);
-
   return (
     <main>
       {/* ── HERO ── */}
@@ -182,17 +181,10 @@ export default function HomePage() {
           A taste of what&apos;s in the directory. Every brand carries verified
           Ayush or FSSAI compliance.{" "}
           <Link href="/brands" className="text-gold hover:underline">
-            See all 12+ →
+            See the full directory →
           </Link>
         </p>
-        <div
-          className="grid gap-[1.1rem]"
-          style={{ gridTemplateColumns: "repeat(auto-fill, minmax(310px, 1fr))" }}
-        >
-          {FEATURED_BRANDS.map((b, i) => (
-            <BrandCard key={b.id} brand={b} index={i} />
-          ))}
-        </div>
+        <FeaturedBrands count={4} />
       </section>
 
       {/* ── ROA TEASER ── */}
@@ -214,33 +206,9 @@ export default function HomePage() {
             Onset time. Duration. Bioavailability. The same compound hits
             differently depending on route of administration.
           </p>
-          <div className="grid gap-4 mb-8"
-            style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}
-          >
-            {ROA_METHODS.map((r, i) => (
-              <div
-                key={r.id}
-                className={`reveal reveal-delay-${Math.min(i + 1, 5)} card-hover rounded-[4px] p-5 border border-[rgba(58,122,47,0.28)] bg-bg`}
-              >
-                <h3 className="font-display font-bold text-cream text-[1.1rem] mb-2">
-                  {r.method}
-                </h3>
-                <div className="flex flex-wrap gap-2 mb-3">
-                  <span className="text-[0.7rem] text-green2 bg-[rgba(58,122,47,0.18)] px-2 py-[0.15rem] rounded-[2px]">
-                    {r.onset}
-                  </span>
-                  <span className="text-[0.7rem] text-gold bg-[rgba(200,168,75,0.12)] px-2 py-[0.15rem] rounded-[2px]">
-                    {r.duration}
-                  </span>
-                </div>
-                <p className="text-[0.82rem] text-cream2 leading-relaxed line-clamp-2">
-                  {r.bestFor[0]}
-                </p>
-              </div>
-            ))}
-          </div>
+          <RoaTeaser />
           <Link
-            href="/products"
+            href="/education/roa"
             className="inline-block text-gold font-medium text-[0.9rem] hover:underline"
           >
             Full ROA guide with onset times, dosing, and harm reduction →
@@ -263,27 +231,7 @@ export default function HomePage() {
           India&apos;s cannabinoid laws are hyperlocal. What&apos;s sold in Varanasi
           can get you arrested in Mumbai.
         </p>
-        <div
-          className="grid gap-[1.1rem] mb-8"
-          style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}
-        >
-          {legalStates.map((s, i) => (
-            <div
-              key={s.slug}
-              className={`reveal reveal-delay-${i + 1} rounded-[4px] p-6 bg-bg2 border border-[rgba(58,122,47,0.45)]`}
-            >
-              <div className="flex items-center gap-[0.6rem] mb-2">
-                <div className="dot-pulse w-[9px] h-[9px] rounded-full bg-green2 flex-shrink-0" />
-                <h3 className="font-display font-bold text-[1.15rem] text-cream">
-                  {s.name}
-                </h3>
-              </div>
-              <p className="text-[0.84rem] text-cream2 leading-relaxed line-clamp-3">
-                {s.detail}
-              </p>
-            </div>
-          ))}
-        </div>
+        <StatesTeaser count={3} />
         <Link
           href="/states"
           className="inline-block text-gold font-medium text-[0.9rem] hover:underline"
@@ -301,27 +249,7 @@ export default function HomePage() {
           <p className="reveal text-[0.68rem] tracking-[0.18em] uppercase text-gold font-semibold mb-4">
             Shop Across Platforms
           </p>
-          <div
-            className="grid gap-4"
-            style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}
-          >
-            {AGGREGATORS.map((a, i) => (
-              <a
-                key={a.name}
-                href={a.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`card-hover reveal reveal-delay-${i + 1} rounded-[4px] p-5 bg-bg3 border border-[rgba(58,122,47,0.28)] block`}
-              >
-                <h3 className="font-display font-bold text-cream text-[1.1rem] mb-1">
-                  {a.name} ↗
-                </h3>
-                <p className="text-[0.82rem] text-cream2 leading-relaxed">
-                  {a.description}
-                </p>
-              </a>
-            ))}
-          </div>
+          <Aggregators cardBg="bg3" />
         </div>
       </div>
     </main>

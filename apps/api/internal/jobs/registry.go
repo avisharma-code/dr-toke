@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,6 +29,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config, minioClien
 	dedupW := &DedupWorker{Pool: pool}
 	bestDealW := &BestDealWorker{Pool: pool}
 	imageW := &ImageWorker{Pool: pool, Minio: minioClient, Cfg: cfg}
+	refHealthW := &ReferenceHealthWorker{Pool: pool, Cfg: cfg}
 
 	workers := river.NewWorkers()
 	river.AddWorker(workers, scrapeW)
@@ -36,6 +38,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config, minioClien
 	river.AddWorker(workers, dedupW)
 	river.AddWorker(workers, bestDealW)
 	river.AddWorker(workers, imageW)
+	river.AddWorker(workers, refHealthW)
 
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues: map[string]river.QueueConfig{
@@ -43,13 +46,25 @@ func New(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config, minioClien
 			"scrape":           {MaxWorkers: 3},
 		},
 		Workers: workers,
+		// Self-correction: re-check every external URL we publish and re-derive
+		// aggregator counts twice a day (and once on startup, so a fresh deploy
+		// heals immediately).
+		PeriodicJobs: []*river.PeriodicJob{
+			river.NewPeriodicJob(
+				river.PeriodicInterval(12*time.Hour),
+				func() (river.JobArgs, *river.InsertOpts) {
+					return ReferenceHealthArgs{}, nil
+				},
+				&river.PeriodicJobOpts{RunOnStart: true},
+			),
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create river client: %w", err)
 	}
 
 	// Inject client into workers that need to enqueue downstream jobs
-	for _, w := range []clientSetter{scrapeW, normaliseW, complianceW, dedupW, bestDealW, imageW} {
+	for _, w := range []clientSetter{scrapeW, normaliseW, complianceW, dedupW, bestDealW, imageW, refHealthW} {
 		w.SetClient(client)
 	}
 

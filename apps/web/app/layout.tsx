@@ -7,6 +7,8 @@ import { Disclaimer } from "@/components/layout/Disclaimer";
 import { RevealInit } from "@/components/layout/RevealInit";
 import { ConsentBanner } from "@/components/layout/ConsentBanner";
 import { LocaleProvider } from "@/lib/i18n";
+import { AuthProvider } from "@/components/auth/useAuth";
+import { AuthModal } from "@/components/auth/AuthModal";
 
 const cormorant = Cormorant_Garamond({
   subsets: ["latin"],
@@ -57,12 +59,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${cormorant.variable} ${dmSans.variable}`}>
       <body>
         <LocaleProvider>
-          <Nav />
-          <Disclaimer />
-          {children}
-          <Footer />
-          <RevealInit />
-          <ConsentBanner />
+          <AuthProvider>
+            <Nav />
+            <Disclaimer />
+            {children}
+            <Footer />
+            <RevealInit />
+            <ConsentBanner />
+            <AuthModal />
+          </AuthProvider>
         </LocaleProvider>
       </body>
     </html>

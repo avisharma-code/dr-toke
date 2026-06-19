@@ -1,28 +1,14 @@
 // packages/data/index.ts
+//
+// NOTE: STATES, ROA_METHODS and AGGREGATORS used to live here as frozen TS
+// tables. They now come from the Go API (/api/states, /api/roa,
+// /api/aggregators), which keeps them honest via link-health checks, staleness
+// flags and live-derived counts. See apps/web/lib/reference.ts and
+// apps/api/internal/api/reference.go. Only the survey form definition (which is
+// coupled to the backend survey table columns, not stale-able reference data)
+// stays here.
 export * from "./types"
 export * from "./brands"
-export * from "./states"
-export * from "./roa"
-
-export const AGGREGATORS = [
-  {
-    name: "ItsHemp",
-    url: "https://itshemp.in",
-    description: "3500+ products, 80+ brands. India's largest hemp and cannabis marketplace.",
-    brandCount: "80+",
-    productCount: "3500+",
-  },
-  {
-    name: "CBD Store India",
-    url: "https://cbdstore.in",
-    description: "Medical cannabis focus. Prescription-based product sales. Wide brand selection including Cannabryl, Magiccann, Cannazo.",
-  },
-  {
-    name: "CannaMeds India",
-    url: "https://cannameds.in",
-    description: "Medical cannabis products with doctor consultation services integrated.",
-  },
-] as const
 
 export const SURVEY_STEPS = [
   {

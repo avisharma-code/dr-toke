@@ -1,5 +1,29 @@
 @import "tailwindcss";
 
+/* ── Tailwind theme tokens ──
+   Registers the design system with Tailwind v4 so NAMED utilities resolve:
+   text-gold / bg-bg2 / border-green / text-cream2 / font-display, etc.
+   (Tailwind only generates color utilities for --color-* theme vars.)
+   The :root block below is kept for components that read var(--gold) inline. */
+@theme {
+  --color-bg:     #080f08;
+  --color-bg2:    #0c1a0d;
+  --color-bg3:    #132015;
+  --color-bg4:    #1a2e1c;
+  --color-gold:   #c8a84b;
+  --color-gold2:  #e0c878;
+  --color-gold3:  #a07828;
+  --color-green:  #3a7a2f;
+  --color-green2: #5aaa4a;
+  --color-green3: #2a5a20;
+  --color-cream:  #ede4d0;
+  --color-cream2: #b0a080;
+  --color-red2:   #e07a5a;
+
+  --font-display: 'Cormorant Garamond', serif;
+  --font-body:    'DM Sans', sans-serif;
+}
+
 /* ── Design tokens ── */
 :root {
   --bg:     #080f08;
@@ -20,43 +44,48 @@
   --font-body:    'DM Sans';
 }
 
-/* ── Base reset ── */
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+/* ── Base reset ──
+   MUST be in @layer base: unlayered CSS overrides Tailwind's layered utilities
+   in v4, so an unlayered `* { padding:0 }` / `a { color:inherit }` would silently
+   cancel every px-*, mx-*, text-<color> utility and collapse the layout. */
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 
-html {
-  scroll-behavior: smooth;
-  -webkit-text-size-adjust: 100%;
-}
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
 
-body {
-  background: var(--bg);
-  color: var(--cream);
-  font-family: var(--font-body), system-ui, sans-serif;
-  overflow-x: hidden;
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+  body {
+    background: var(--bg);
+    color: var(--cream);
+    font-family: var(--font-body), system-ui, sans-serif;
+    overflow-x: hidden;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
 
-::selection {
-  background: var(--gold);
-  color: var(--bg);
-}
+  ::selection {
+    background: var(--gold);
+    color: var(--bg);
+  }
 
-/* ── Scrollbar ── */
-::-webkit-scrollbar       { width: 6px; }
-::-webkit-scrollbar-track { background: var(--bg); }
-::-webkit-scrollbar-thumb { background: var(--green3); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--green); }
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar       { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--green3); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--green); }
+}
 
 /* ── Scroll reveal ── */
 .reveal {
@@ -136,6 +165,38 @@ a {
 .mobile-nav.open {
   opacity: 1;
   pointer-events: all;
+}
+
+/* ── Forum post prose (rendered markdown) ── */
+.prose-toke { line-height: 1.75; font-size: 0.98rem; }
+.prose-toke h1, .prose-toke h2, .prose-toke h3, .prose-toke h4 {
+  font-family: var(--font-display), serif;
+  color: var(--cream);
+  font-weight: 700;
+  margin: 1.6rem 0 0.6rem;
+  line-height: 1.25;
+}
+.prose-toke h1 { font-size: 1.8rem; }
+.prose-toke h2 { font-size: 1.45rem; }
+.prose-toke h3 { font-size: 1.2rem; }
+.prose-toke p  { margin: 0 0 1rem; }
+.prose-toke ul { margin: 0 0 1rem 1.2rem; list-style: disc; }
+.prose-toke li { margin-bottom: 0.35rem; }
+.prose-toke a  { color: var(--gold); text-decoration: underline; }
+.prose-toke strong { color: var(--cream); }
+.prose-toke code {
+  font-family: ui-monospace, monospace;
+  background: var(--bg3);
+  padding: 0.1rem 0.35rem;
+  border-radius: 3px;
+  font-size: 0.85em;
+}
+.prose-toke blockquote {
+  border-left: 3px solid var(--gold);
+  padding-left: 1rem;
+  margin: 0 0 1rem;
+  color: var(--cream2);
+  font-style: italic;
 }
 
 /* ── Responsive ── */

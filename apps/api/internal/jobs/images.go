@@ -127,7 +127,9 @@ func (w *ImageWorker) Work(ctx context.Context, job *river.Job[ImageArgs]) error
 
 func minioURL(cfg *config.Config, key string) string {
 	scheme := "http"
-	if cfg.MinioUseSSL { scheme = "https" }
+	if cfg.MinioUseSSL {
+		scheme = "https"
+	}
 	return fmt.Sprintf("%s://%s/%s/%s", scheme, cfg.MinioEndpoint, cfg.MinioBucket, key)
 }
 
@@ -144,7 +146,9 @@ func extFromContentType(ct, url string) string {
 	default:
 		// Fall back to URL extension
 		e := path.Ext(strings.Split(url, "?")[0])
-		if e != "" { return e }
+		if e != "" {
+			return e
+		}
 		return ".jpg"
 	}
 }

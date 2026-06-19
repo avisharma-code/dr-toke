@@ -10,12 +10,15 @@
 import { useState, useCallback } from "react";
 import { SURVEY_STEPS } from "@dr-toke/data";
 import type { SurveyKey } from "@dr-toke/data";
+import { apiFetch } from "@/lib/api";
 
 type SurveyAnswers = Partial<Record<SurveyKey, string>>;
+type SurveyIndices = Partial<Record<SurveyKey, number>>;
 
 export function SurveyFlow() {
   const [step, setStep]       = useState(0);
   const [answers, setAnswers] = useState<SurveyAnswers>({});
+  const [indices, setIndices] = useState<SurveyIndices>({});
   const [done, setDone]       = useState(false);
   const [stepKey, setStepKey] = useState(0); // forces re-mount for animation
 
@@ -23,31 +26,34 @@ export function SurveyFlow() {
   const currentStep = SURVEY_STEPS[step];
 
   const answer = useCallback(
-    (key: SurveyKey, value: string) => {
-      const next = { ...answers, [key]: value };
-      setAnswers(next);
+    (key: SurveyKey, value: string, index: number) => {
+      const nextAnswers = { ...answers, [key]: value };
+      const nextIndices = { ...indices, [key]: index };
+      setAnswers(nextAnswers);
+      setIndices(nextIndices);
 
       if (step < totalSteps - 1) {
         setStepKey((k) => k + 1);
         setStep((s) => s + 1);
       } else {
-        // Store aggregate counts in localStorage — no PII, no identity
-        try {
-          const stored = JSON.parse(
-            localStorage.getItem("dt_survey_agg") ?? "{}"
-          ) as Record<string, Record<string, number>>;
-          Object.entries(next).forEach(([k, v]) => {
-            if (!stored[k]) stored[k] = {};
-            if (v) stored[k][v] = (stored[k][v] ?? 0) + 1;
-          });
-          localStorage.setItem("dt_survey_agg", JSON.stringify(stored));
-        } catch {
-          // localStorage unavailable — that's fine
-        }
+        // Submit aggregate counters to the API — no PII, no identity, no session.
+        // Each submission is four counter increments server-side.
+        void apiFetch("/api/survey/response", {
+          method: "POST",
+          body: JSON.stringify({
+            extractType: nextIndices.extractType ?? 0,
+            useCase: nextIndices.useCase ?? 0,
+            priceRange: nextIndices.priceRange ?? 0,
+            carrierOil: nextIndices.carrierOil ?? 0,
+          }),
+        }).catch(() => {
+          // Submission failed (offline/API down). The user still sees their
+          // selections; we simply don't record this response.
+        });
         setDone(true);
       }
     },
-    [answers, step, totalSteps]
+    [answers, indices, step, totalSteps]
   );
 
   const back = useCallback(() => {
@@ -118,7 +124,7 @@ export function SurveyFlow() {
               <button
                 key={i}
                 onClick={() =>
-                  currentStep && answer(currentStep.key as SurveyKey, opt)
+                  currentStep && answer(currentStep.key as SurveyKey, opt, i)
                 }
                 className="text-left w-full px-5 py-[0.85rem] rounded-[4px] text-[0.9rem] text-cream cursor-pointer transition-all duration-200 border border-[rgba(58,122,47,0.5)] bg-bg"
                 style={{ fontFamily: "var(--font-body), sans-serif" }}

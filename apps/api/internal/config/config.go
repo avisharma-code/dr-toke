@@ -11,6 +11,10 @@ type Config struct {
 	Env      string
 	AdminKey string
 
+	// JWTSecret signs pseudonymous-account access tokens (HMAC-SHA256).
+	// Must be >= 32 bytes in production (validated in Load).
+	JWTSecret string
+
 	DatabaseURL string
 
 	ValkeyURL string
@@ -34,6 +38,7 @@ func Load() (*Config, error) {
 		Port:              getenv("PORT", "8080"),
 		Env:               getenv("ENV", "development"),
 		AdminKey:          getenv("ADMIN_KEY", ""),
+		JWTSecret:         getenv("JWT_SECRET", ""),
 		DatabaseURL:       getenv("DATABASE_URL", ""),
 		ValkeyURL:         getenv("VALKEY_URL", "redis://localhost:6379"),
 		MinioEndpoint:     getenv("MINIO_ENDPOINT", "localhost:9000"),
@@ -52,6 +57,15 @@ func Load() (*Config, error) {
 	}
 	if c.AdminKey == "" && c.Env == "production" {
 		missing = append(missing, "ADMIN_KEY")
+	}
+	if c.Env == "production" {
+		if len(c.JWTSecret) < 32 {
+			missing = append(missing, "JWT_SECRET (>=32 bytes)")
+		}
+	} else if c.JWTSecret == "" {
+		// Dev-only fallback so local auth works without extra setup.
+		// Never used in production (the length check above is enforced there).
+		c.JWTSecret = "dev-insecure-jwt-secret-change-me-in-production-0001"
 	}
 	if c.MinioAccessKey == "" {
 		missing = append(missing, "MINIO_ACCESS_KEY")

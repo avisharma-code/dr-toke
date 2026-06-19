@@ -54,12 +54,20 @@ func (w *ScrapeWorker) Work(ctx context.Context, job *river.Job[ScrapeArgs]) err
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 			ON CONFLICT (source_slug, source_url)
 			DO UPDATE SET
+				-- raw_name MUST refresh: when it didn't, a row kept one variant's
+				-- name while raw_price was overwritten by another's — mixed rows
+				-- ("15ml/4500mg" titled, ₹999-for-3ml priced).
+				raw_name        = EXCLUDED.raw_name,
+				raw_brand       = EXCLUDED.raw_brand,
+				raw_category    = EXCLUDED.raw_category,
 				raw_price       = EXCLUDED.raw_price,
 				raw_description = EXCLUDED.raw_description,
 				raw_image_url   = EXCLUDED.raw_image_url,
 				raw_data        = EXCLUDED.raw_data,
 				scraped_at      = now(),
-				-- reset normalisation only if the name changed (product update)
+				-- reset normalisation only if the name changed (product update);
+				-- raw_products.raw_name here is the OLD value (Postgres evaluates
+				-- the target row pre-update), so the comparison stays valid.
 				normalised      = CASE WHEN raw_products.raw_name != EXCLUDED.raw_name
 				                       THEN false ELSE raw_products.normalised END,
 				compliance_status = CASE WHEN raw_products.raw_name != EXCLUDED.raw_name
@@ -102,7 +110,6 @@ func (w *ScrapeWorker) Work(ctx context.Context, job *river.Job[ScrapeArgs]) err
 	)
 	return err
 }
-
 
 func nullStr(s string) *string {
 	if s == "" {

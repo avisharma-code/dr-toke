@@ -6,11 +6,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
+
+	"github.com/dr-toke/api/internal/config"
 )
 
 type Handler struct {
 	DB    *pgxpool.Pool
 	River *river.Client[pgx.Tx]
+	Cfg   *config.Config
 }
 
 func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {

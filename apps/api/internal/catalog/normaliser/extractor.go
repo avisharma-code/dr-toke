@@ -21,10 +21,13 @@ type Normalised struct {
 }
 
 var (
-	reMG     = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*mg`)
-	reML     = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*ml`)
-	reG      = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*g\b`)
-	rePrice  = regexp.MustCompile(`[\d,]+(?:\.\d+)?`)
+	reMG = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*mg`)
+	reML = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*ml`)
+	// "5g", "5gm", "30 gms", "50 grams" — but NOT "5mg" (the (?:m)? must not
+	// swallow the m of mg; negative ordering: mg is matched by reMG, and here
+	// we require g/gm/gms/gram with a boundary, not preceded by m.
+	reG     = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*(?:g|gm|gms|gram|grams)\b`)
+	rePrice = regexp.MustCompile(`[\d,]+(?:\.\d+)?`)
 )
 
 func ExtractMG(s string) float64 {
@@ -70,11 +73,31 @@ func ClassifyExtractType(s string) string {
 		return "full_spectrum"
 	case strings.Contains(s, "broad spectrum") || strings.Contains(s, "broad-spectrum"):
 		return "broad_spectrum"
-	case strings.Contains(s, "isolate"):
+	case isCannabinoidIsolate(s):
 		return "isolate"
 	default:
 		return "unknown"
 	}
+}
+
+// isCannabinoidIsolate distinguishes a CBD isolate from "pea/whey/soy PROTEIN
+// isolate" ingredients in hemp food — bare contains("isolate") was filling the
+// isolate filter with protein bars.
+func isCannabinoidIsolate(s string) bool {
+	if strings.Contains(s, "cbd isolate") || strings.Contains(s, "cannabidiol isolate") ||
+		strings.Contains(s, "cbg isolate") || strings.Contains(s, "isolate tincture") {
+		return true
+	}
+	if !strings.Contains(s, "isolate") {
+		return false
+	}
+	// generic "isolate": needs cannabinoid context AND no protein context
+	if strings.Contains(s, "protein isolate") || strings.Contains(s, "whey") ||
+		strings.Contains(s, "pea protein") || strings.Contains(s, "soy protein") ||
+		strings.Contains(s, "protein bar") || strings.Contains(s, "protein powder") {
+		return false
+	}
+	return strings.Contains(s, "cbd") || strings.Contains(s, "cannabinoid") || strings.Contains(s, "cannabidiol")
 }
 
 func ClassifyCarrierOil(s string) string {

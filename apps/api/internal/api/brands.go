@@ -10,21 +10,32 @@ import (
 )
 
 type Brand struct {
-	ID           string  `json:"id"`
-	Slug         string  `json:"slug"`
-	Name         string  `json:"name"`
-	FullName     *string `json:"full_name,omitempty"`
-	City         *string `json:"city,omitempty"`
-	State        *string `json:"state,omitempty"`
-	WebsiteURL   *string `json:"website_url,omitempty"`
-	Description  *string `json:"description,omitempty"`
-	Ayush        bool    `json:"ayush"`
-	FSSAI        bool    `json:"fssai"`
-	COAAvailable bool    `json:"coa_available"`
-	Highlight    *string `json:"highlight,omitempty"`
-	LastVerified *string `json:"last_verified,omitempty"`
-	ProductCount int     `json:"product_count"`
+	ID           string   `json:"id"`
+	Slug         string   `json:"slug"`
+	Name         string   `json:"name"`
+	FullName     *string  `json:"full_name,omitempty"`
+	City         *string  `json:"city,omitempty"`
+	State        *string  `json:"state,omitempty"`
+	WebsiteURL   *string  `json:"website_url,omitempty"`
+	Description  *string  `json:"description,omitempty"`
+	Ayush        bool     `json:"ayush"`
+	FSSAI        bool     `json:"fssai"`
+	COAAvailable bool     `json:"coa_available"`
+	Verified     bool     `json:"verified"`
+	Highlight    *string  `json:"highlight,omitempty"`
+	LastVerified *string  `json:"last_verified,omitempty"`
+	Categories   []string `json:"categories"`
+	ProductCount int      `json:"product_count"`
 }
+
+// brandCategoriesSQL aggregates the distinct in-stock product categories for a
+// brand (flattening the multi-category array), used to drive directory filters.
+const brandCategoriesSQL = `
+	COALESCE((
+		SELECT array_agg(DISTINCT cat ORDER BY cat)
+		FROM product_clusters pc2, unnest(pc2.categories) AS cat
+		WHERE pc2.brand_id = b.id AND pc2.in_stock = true
+	), '{}')`
 
 // ListBrands handles GET /api/brands
 func (h *Handler) ListBrands(w http.ResponseWriter, r *http.Request) {
@@ -32,14 +43,15 @@ func (h *Handler) ListBrands(w http.ResponseWriter, r *http.Request) {
 		SELECT
 			b.id, b.slug, b.name, b.full_name, b.city, b.state,
 			b.website_url, b.description, b.ayush, b.fssai,
-			b.coa_available, b.highlight,
+			b.coa_available, b.verified, b.highlight,
 			to_char(b.last_verified, 'YYYY-MM-DD'),
+			`+brandCategoriesSQL+` AS categories,
 			COUNT(pc.id) AS product_count
 		FROM brands b
 		LEFT JOIN product_clusters pc ON pc.brand_id = b.id AND pc.in_stock = true
 		WHERE b.approved = true
 		GROUP BY b.id
-		ORDER BY b.name ASC`)
+		ORDER BY product_count DESC, b.name ASC`)
 	if err != nil {
 		Error(w, http.StatusInternalServerError, "query failed")
 		return
@@ -52,9 +64,12 @@ func (h *Handler) ListBrands(w http.ResponseWriter, r *http.Request) {
 		if err := rows.Scan(
 			&b.ID, &b.Slug, &b.Name, &b.FullName, &b.City, &b.State,
 			&b.WebsiteURL, &b.Description, &b.Ayush, &b.FSSAI,
-			&b.COAAvailable, &b.Highlight, &b.LastVerified,
-			&b.ProductCount,
+			&b.COAAvailable, &b.Verified, &b.Highlight, &b.LastVerified,
+			&b.Categories, &b.ProductCount,
 		); err == nil {
+			if b.Categories == nil {
+				b.Categories = []string{}
+			}
 			brands = append(brands, b)
 		}
 	}
@@ -71,8 +86,9 @@ func (h *Handler) GetBrand(w http.ResponseWriter, r *http.Request) {
 		SELECT
 			b.id, b.slug, b.name, b.full_name, b.city, b.state,
 			b.website_url, b.description, b.ayush, b.fssai,
-			b.coa_available, b.highlight,
+			b.coa_available, b.verified, b.highlight,
 			to_char(b.last_verified, 'YYYY-MM-DD'),
+			`+brandCategoriesSQL+`,
 			COUNT(pc.id)
 		FROM brands b
 		LEFT JOIN product_clusters pc ON pc.brand_id = b.id AND pc.in_stock = true
@@ -81,12 +97,15 @@ func (h *Handler) GetBrand(w http.ResponseWriter, r *http.Request) {
 	).Scan(
 		&b.ID, &b.Slug, &b.Name, &b.FullName, &b.City, &b.State,
 		&b.WebsiteURL, &b.Description, &b.Ayush, &b.FSSAI,
-		&b.COAAvailable, &b.Highlight, &b.LastVerified,
-		&b.ProductCount,
+		&b.COAAvailable, &b.Verified, &b.Highlight, &b.LastVerified,
+		&b.Categories, &b.ProductCount,
 	)
 	if err != nil {
 		Error(w, http.StatusNotFound, "brand not found")
 		return
+	}
+	if b.Categories == nil {
+		b.Categories = []string{}
 	}
 
 	// Products for this brand

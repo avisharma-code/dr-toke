@@ -95,6 +95,8 @@
     <button class="tab" data-panel="brands">Brands <span class="badge" id="brands-count">…</span></button>
     <button class="tab" data-panel="queue">Review Queue <span class="badge" id="queue-count" style="background:#e05a4a">…</span></button>
     <button class="tab" data-panel="pending">Pending Brands <span class="badge" id="pending-count" style="background:#888">…</span></button>
+    <button class="tab" data-panel="analytics">Click Analytics</button>
+    <button class="tab" data-panel="reference">Reference Health <span class="badge" id="reference-count" style="background:#e05a4a">…</span></button>
   </div>
   <div class="stat-bar" id="stat-bar"></div>
 </header>
@@ -172,6 +174,38 @@
   </main>
 </div>
 
+<!-- CLICK ANALYTICS -->
+<div class="panel" id="panel-analytics">
+  <main>
+    <div class="filters">
+      <span style="font-size:12px;color:var(--muted)">Affiliate click-throughs (purchase-token issuance). No IP, no user agent — privacy-preserving.</span>
+      <select id="a-days">
+        <option value="7">Last 7 days</option>
+        <option value="30" selected>Last 30 days</option>
+        <option value="90">Last 90 days</option>
+      </select>
+      <button class="btn" id="analytics-refresh">Refresh</button>
+    </div>
+    <div id="analytics-totals" style="display:flex;gap:24px;margin-bottom:20px"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+      <div><h3 style="font-size:12px;color:var(--gold);margin-bottom:10px;text-transform:uppercase;letter-spacing:.05em">Clicks by brand (top 10)</h3><div id="chart-brand"></div></div>
+      <div><h3 style="font-size:12px;color:var(--gold);margin-bottom:10px;text-transform:uppercase;letter-spacing:.05em">Clicks by source</h3><div id="chart-source"></div></div>
+    </div>
+    <div style="margin-top:20px"><h3 style="font-size:12px;color:var(--gold);margin-bottom:10px;text-transform:uppercase;letter-spacing:.05em">Clicks per day</h3><div id="chart-day"></div></div>
+  </main>
+</div>
+
+<div class="panel" id="panel-reference">
+  <main>
+    <div class="filters">
+      <span style="font-size:12px;color:var(--muted)">Self-correcting reference content (states, aggregators). Links are checked every 12h; rows go "stale" when overdue for re-verification. Re-verify to clear.</span>
+      <button class="btn" id="reference-recheck">Recheck links now</button>
+      <button class="btn" id="reference-refresh">Refresh</button>
+    </div>
+    <div id="reference-list"></div>
+  </main>
+</div>
+
 <script>
 'use strict';
 
@@ -219,7 +253,7 @@ function adminHeaders() {
 
 // ── Tab navigation ────────────────────────────────────────────────────────────
 
-const loaders = { products: loadProducts, brands: loadBrands, queue: loadQueue, pending: loadPending };
+const loaders = { products: loadProducts, brands: loadBrands, queue: loadQueue, pending: loadPending, analytics: loadAnalytics, reference: loadReference };
 
 document.querySelectorAll('.tab').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -253,6 +287,11 @@ async function loadStats() {
     const p = await fetch('/admin/brands/pending', { headers: adminHeaders() }).then(r => r.json());
     document.getElementById('pending-count').textContent = (p.pending_brands ?? []).length;
   } catch { document.getElementById('pending-count').textContent = '?'; }
+
+  try {
+    const ref = await fetch('/admin/reference/health', { headers: adminHeaders() }).then(r => r.json());
+    document.getElementById('reference-count').textContent = ref.needs_action ?? 0;
+  } catch { document.getElementById('reference-count').textContent = '?'; }
 }
 
 // ── Products ──────────────────────────────────────────────────────────────────
@@ -474,8 +513,13 @@ async function loadQueue() {
     const reject = el('button', 'btn reject', '✗ Reject');
     reject.dataset.action = 'reject';
     reject.dataset.id     = String(item.id ?? '');
+    const rejectBrand = el('button', 'btn reject', '✗ Reject brand');
+    rejectBrand.dataset.action = 'reject-brand';
+    rejectBrand.dataset.id     = String(item.id ?? '');
+    rejectBrand.style.opacity  = '0.85';
     actions.appendChild(approve);
     actions.appendChild(reject);
+    actions.appendChild(rejectBrand);
     row.appendChild(actions);
 
     queueList.appendChild(row);
@@ -572,6 +616,123 @@ async function loadPending() {
 
     row.appendChild(form);
     pendingList.appendChild(row);
+  });
+}
+
+// ── Click Analytics ─────────────────────────────────────────────────────────
+
+document.getElementById('analytics-refresh').addEventListener('click', loadAnalytics);
+document.getElementById('a-days').addEventListener('change', loadAnalytics);
+
+/** Horizontal bar chart from [{key, clicks, token_rate?}] using DOM nodes (no deps). */
+function barChart(container, rows, showRate) {
+  container.replaceChildren();
+  if (!rows.length) { container.appendChild(el('div', 'empty', 'No data.')); return; }
+  const max = Math.max(...rows.map(r => r.clicks), 1);
+  rows.forEach(r => {
+    const line = el('div', '');
+    line.style.cssText = 'margin-bottom:8px';
+    const label = el('div', '');
+    label.style.cssText = 'display:flex;justify-content:space-between;font-size:11px;margin-bottom:2px';
+    label.appendChild(el('span', '', r.key));
+    const rate = showRate && r.token_rate != null ? '  ·  ' + Math.round(r.token_rate * 100) + '% intent' : '';
+    label.appendChild(el('span', '', r.clicks + rate));
+    line.appendChild(label);
+    const track = el('div', '');
+    track.style.cssText = 'height:8px;background:var(--bg3);border-radius:3px;overflow:hidden';
+    const fill = el('div', '');
+    fill.style.cssText = `height:100%;width:${(r.clicks / max * 100).toFixed(1)}%;background:var(--gold);border-radius:3px`;
+    track.appendChild(fill);
+    line.appendChild(track);
+    container.appendChild(line);
+  });
+}
+
+async function loadAnalytics() {
+  const days = document.getElementById('a-days').value;
+  const totals = document.getElementById('analytics-totals');
+  totals.replaceChildren(el('div', 'loading', 'Loading…'));
+
+  let data;
+  try {
+    data = await fetch('/admin/analytics/clicks?days=' + encodeURIComponent(days), { headers: adminHeaders() }).then(r => r.json());
+  } catch { totals.replaceChildren(el('div', 'empty', 'Admin key required.')); return; }
+
+  const rate = data.total_clicks ? Math.round(data.with_token / data.total_clicks * 100) : 0;
+  totals.replaceChildren();
+  const stat = (label, val) => {
+    const d = el('div', '');
+    d.appendChild(el('div', '', val)).style.cssText = 'font-size:24px;font-weight:700;color:var(--gold)';
+    d.appendChild(el('div', '', label)).style.cssText = 'font-size:11px;color:var(--muted)';
+    return d;
+  };
+  totals.appendChild(stat('total clicks', data.total_clicks ?? 0));
+  totals.appendChild(stat('with purchase token', data.with_token ?? 0));
+  totals.appendChild(stat('intent rate', rate + '%'));
+
+  barChart(document.getElementById('chart-brand'),  data.by_brand  ?? [], true);
+  barChart(document.getElementById('chart-source'), data.by_source ?? [], false);
+  barChart(document.getElementById('chart-day'),    data.by_day    ?? [], false);
+}
+
+// ── Reference health ────────────────────────────────────────────────────────
+
+document.getElementById('reference-refresh').addEventListener('click', loadReference);
+document.getElementById('reference-recheck').addEventListener('click', async () => {
+  try {
+    await fetch('/admin/reference/recheck', { method: 'POST', headers: adminHeaders() });
+  } catch { return; }
+  const list = document.getElementById('reference-list');
+  list.replaceChildren(el('div', 'loading', 'Link check queued — refresh in a few seconds…'));
+});
+
+async function verifyReference(kind, slug) {
+  const path = kind === 'state' ? '/admin/states/' : '/admin/aggregators/';
+  try {
+    await fetch(path + encodeURIComponent(slug), { method: 'POST', headers: adminHeaders(), body: '{}' });
+  } catch { return; }
+  loadReference();
+  loadStats();
+}
+
+async function loadReference() {
+  const list = document.getElementById('reference-list');
+  list.replaceChildren(el('div', 'loading', 'Loading…'));
+
+  let data;
+  try {
+    data = await fetch('/admin/reference/health', { headers: adminHeaders() }).then(r => r.json());
+  } catch { list.replaceChildren(el('div', 'empty', 'Admin key required.')); return; }
+
+  const items = data.items ?? [];
+  list.replaceChildren();
+
+  const summary = el('div', '');
+  summary.style.cssText = 'font-size:12px;color:var(--muted);margin-bottom:14px';
+  summary.appendChild(t(`${data.broken_count ?? 0} broken link(s), ${data.stale_count ?? 0} stale entr(ies).`));
+  list.appendChild(summary);
+
+  if (items.length === 0) {
+    list.appendChild(el('div', 'empty', 'All reference content is healthy and freshly verified. ✓'));
+    return;
+  }
+
+  items.forEach(it => {
+    const row = el('div', '');
+    row.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid #2a2a2a;border-radius:4px;margin-bottom:8px';
+
+    const tag = (label, bg) => { const s = el('span', '', label); s.style.cssText = `font-size:10px;text-transform:uppercase;letter-spacing:.05em;padding:2px 6px;border-radius:3px;background:${bg};color:#111`; return s; };
+
+    row.appendChild(tag(it.kind, '#888'));
+    const name = el('div', '', it.name); name.style.cssText = 'flex:1;font-weight:600;color:#ddd'; row.appendChild(name);
+    if (it.broken) row.appendChild(tag('link ' + it.link_status + ' ×' + it.link_failures, '#e05a4a'));
+    if (it.stale)  row.appendChild(tag('stale since ' + it.last_verified, '#e0a84b'));
+
+    const btn = el('button', 'btn', 'Mark verified');
+    btn.addEventListener('click', () => verifyReference(it.kind, it.slug));
+    row.appendChild(btn);
+
+    list.appendChild(row);
   });
 }
 

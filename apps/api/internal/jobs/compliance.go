@@ -60,7 +60,16 @@ func (w *ComplianceWorker) Work(ctx context.Context, job *river.Job[ComplianceAr
 	switch {
 	case result.Pass:
 		_, err = w.Pool.Exec(ctx, `UPDATE raw_products SET compliance_status='passed' WHERE id=$1`, id)
-		if err != nil { return err }
+		if err != nil {
+			return err
+		}
+		// Self-correct the queue: this product now passes every check, so any
+		// pending compliance flags from earlier runs are stale — close them.
+		_, _ = w.Pool.Exec(ctx, `
+			UPDATE review_queue
+			SET status='approved', reviewed_by='auto:compliance-pass', reviewed_at=now()
+			WHERE raw_product_id=$1 AND status='pending'
+			  AND reason IN ('price_anomaly','terminology_review','compliance_uncertain')`, id)
 		slog.Debug("compliance passed", "id", id, "brand", brandSlug)
 		_, err = w.client.Insert(ctx, DedupArgs{RawProductID: id}, nil)
 		return err
@@ -79,24 +88,60 @@ func (w *ComplianceWorker) Work(ctx context.Context, job *river.Job[ComplianceAr
 
 	case result.Queue:
 		_, err = w.Pool.Exec(ctx, `UPDATE raw_products SET compliance_status='queued' WHERE id=$1`, id)
-		if err != nil { return err }
+		if err != nil {
+			return err
+		}
+		// NOTE: review_queue has no unique constraint on (raw_product_id, reason),
+		// so a bare ON CONFLICT DO NOTHING never fires — every reprocess used to
+		// insert a duplicate row. Dedupe explicitly against pending rows.
 		_, err = w.Pool.Exec(ctx, `
 			INSERT INTO review_queue (raw_product_id, reason, reason_detail)
-			VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+			SELECT $1, $2, $3
+			WHERE NOT EXISTS (
+				SELECT 1 FROM review_queue
+				WHERE raw_product_id = $1 AND reason = $2 AND status = 'pending'
+			)`,
 			id, result.Reason, result.Detail,
 		)
+		if err != nil {
+			return err
+		}
+		// Categorisation is independent of the review verdict: a queued product
+		// still appears in the catalogue, so run dedup to keep its cluster's
+		// category/cannabinoids correct (this is what lets a reprocess actually
+		// fix stale categories on review-gated products).
+		_, err = w.client.Insert(ctx, DedupArgs{RawProductID: id}, nil)
 		return err
 
-	default: // blocked
+	default: // blocked (prohibited keyword: charas/ganja/marijuana/medical claims)
+		// Do NOT enqueue dedup — blocked items must never be (re)introduced.
 		_, err = w.Pool.Exec(ctx, `UPDATE raw_products SET compliance_status='blocked' WHERE id=$1`, id)
+		if err != nil {
+			return err
+		}
 		slog.Debug("compliance blocked", "id", id, "reason", result.Reason)
+		// Hide any stale cluster for this now-blocked product (no DELETE — keeps
+		// FK refs intact and is reversible). The catalogue filters in_stock=true,
+		// so this removes a blocked product showing a wrong/stale category.
+		// Guard: only if no other listing for this cluster passed compliance.
+		_, _ = w.Pool.Exec(ctx, `
+			UPDATE product_clusters pc
+			SET in_stock = false, updated_at = now()
+			WHERE pc.fingerprint = (SELECT norm_fingerprint FROM raw_products WHERE id=$1)
+			  AND NOT EXISTS (
+			      SELECT 1 FROM raw_products rp
+			      WHERE rp.norm_fingerprint = pc.fingerprint
+			        AND rp.compliance_status = 'passed'
+			  )`, id)
 		return err
 	}
 }
 
 // ensureBrand creates an unverified, auto-created brand entry if it doesn't exist.
 func (w *ComplianceWorker) ensureBrand(ctx context.Context, slug string) error {
-	if slug == "" { return nil }
+	if slug == "" {
+		return nil
+	}
 	name := slug // will be updated when someone manually reviews
 	_, err := w.Pool.Exec(ctx, `
 		INSERT INTO brands (slug, name, approved, verified, auto_created)
@@ -110,12 +155,16 @@ func (w *ComplianceWorker) ensureBrand(ctx context.Context, slug string) error {
 
 func (w *ComplianceWorker) loadApprovedBrands(ctx context.Context) ([]string, error) {
 	rows, err := w.Pool.Query(ctx, `SELECT slug FROM brands WHERE approved=true`)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
 	var slugs []string
 	for rows.Next() {
 		var s string
-		if err := rows.Scan(&s); err == nil { slugs = append(slugs, s) }
+		if err := rows.Scan(&s); err == nil {
+			slugs = append(slugs, s)
+		}
 	}
 	return slugs, rows.Err()
 }
@@ -129,7 +178,9 @@ func titleCase(s string) string {
 	}
 	result := ""
 	for i, w := range words {
-		if i > 0 { result += " " }
+		if i > 0 {
+			result += " "
+		}
 		result += w
 	}
 	return result
@@ -140,11 +191,16 @@ func splitSlug(s string) []string {
 	word := ""
 	for _, c := range s {
 		if c == '-' || c == '_' {
-			if word != "" { words = append(words, word); word = "" }
+			if word != "" {
+				words = append(words, word)
+				word = ""
+			}
 		} else {
 			word += string(c)
 		}
 	}
-	if word != "" { words = append(words, word) }
+	if word != "" {
+		words = append(words, word)
+	}
 	return words
 }

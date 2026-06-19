@@ -5,13 +5,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/ui/Logo";
 import { useLocale, type Locale } from "@/lib/i18n";
+import { useAuth } from "@/components/auth/useAuth";
 
 const NAV_ITEMS = [
   { href: "/",          label: "Home"      },
   { href: "/brands",    label: "Brands"    },
   { href: "/products",  label: "Products"  },
+  { href: "/compare",   label: "Compare"   },
   { href: "/states",    label: "Legal Map" },
   { href: "/education", label: "Learn"     },
+  { href: "/forum",     label: "Forum"     },
   { href: "/survey",    label: "Survey"    },
 ] as const;
 
@@ -22,8 +25,10 @@ const LOCALES: { code: Locale; label: string }[] = [
 
 export function Nav() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
   const { locale, setLocale } = useLocale();
+  const { account, openAuth, logout } = useAuth();
 
   // Lock body scroll when mobile nav open
   useEffect(() => {
@@ -52,6 +57,27 @@ export function Nav() {
             {n.label}
           </Link>
         ))}
+        {account ? (
+          <Link
+            href="/account"
+            onClick={close}
+            className="font-display font-bold text-[2rem] tracking-[0.04em]"
+            style={{ color: "var(--gold)" }}
+          >
+            @{account.handle}
+          </Link>
+        ) : (
+          <button
+            onClick={() => {
+              close();
+              openAuth();
+            }}
+            className="font-display font-bold text-[2rem] tracking-[0.04em] cursor-pointer"
+            style={{ color: "var(--gold)" }}
+          >
+            Join
+          </button>
+        )}
       </div>
 
       {/* Sticky nav bar */}
@@ -113,6 +139,55 @@ export function Nav() {
                 </button>
               </span>
             ))}
+          </div>
+
+          {/* Account control */}
+          <div className="desktop-nav flex relative items-center">
+            {account ? (
+              <div className="relative">
+                <button
+                  onClick={() => setMenuOpen((o) => !o)}
+                  className="text-[0.78rem] tracking-[0.05em] font-medium cursor-pointer px-2 py-1 rounded-[3px]"
+                  style={{ color: "var(--gold)", border: "1px solid rgba(200,168,75,0.4)" }}
+                  aria-haspopup="true"
+                  aria-expanded={menuOpen}
+                >
+                  @{account.handle} ▾
+                </button>
+                {menuOpen && (
+                  <div
+                    className="absolute right-0 mt-2 rounded-[4px] py-1 min-w-[150px] z-[110]"
+                    style={{ background: "var(--bg2)", border: "1px solid rgba(58,122,47,0.3)" }}
+                    onMouseLeave={() => setMenuOpen(false)}
+                  >
+                    <Link
+                      href="/account"
+                      onClick={() => setMenuOpen(false)}
+                      className="block px-4 py-2 text-[0.8rem] text-cream2 hover:text-gold"
+                    >
+                      Your account
+                    </Link>
+                    <button
+                      onClick={() => {
+                        setMenuOpen(false);
+                        logout();
+                      }}
+                      className="block w-full text-left px-4 py-2 text-[0.8rem] text-cream2 hover:text-[var(--red2)] cursor-pointer"
+                    >
+                      Log out
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                onClick={openAuth}
+                className="text-[0.78rem] tracking-[0.05em] font-semibold uppercase cursor-pointer px-3 py-[0.35rem] rounded-[3px]"
+                style={{ background: "var(--gold)", color: "var(--bg)" }}
+              >
+                Join
+              </button>
+            )}
           </div>
 
           {/* Hamburger */}

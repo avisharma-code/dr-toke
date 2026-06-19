@@ -54,19 +54,19 @@ func (w *NormaliseWorker) Work(ctx context.Context, job *river.Job[NormaliseArgs
 		pricePMG = &v
 	}
 
-	// ── Category (multi-tag) ───────────────────────────────────────────────────
-	cats := normaliser.ClassifyCategories(rawName, rawDesc, rawCategory)
+	// ── Category (multi-tag, name-first with confidence) ──────────────────────
+	cats, catAmbiguous, catReason := normaliser.ClassifyWithConfidence(rawName, rawDesc, rawCategory)
 
 	// ── Other fields ───────────────────────────────────────────────────────────
-	volML    := normaliser.ExtractML(combined)
-	weightG  := normaliser.ExtractWeightG(combined)
-	carrier  := normaliser.ClassifyCarrierOil(combined)
+	volML := normaliser.ExtractML(combined)
+	weightG := normaliser.ExtractWeightG(combined)
+	carrier := normaliser.ClassifyCarrierOil(combined)
 	brandSlug := normaliser.Slugify(rawBrand)
-	fp       := dedup.Fingerprint(brandSlug, rawName, volML, cb.BestMG())
-	rxReq    := normaliser.IsPrescriptionRequired(rawName, rawDesc)
+	fp := dedup.Fingerprint(brandSlug, rawName, volML, cb.BestMG())
+	rxReq := normaliser.IsPrescriptionRequired(rawName, rawDesc)
 
 	// Extract type: use existing function but also consider cannabinoid type
-	extType  := normaliser.ClassifyExtractType(combined)
+	extType := normaliser.ClassifyExtractType(combined)
 
 	_, err = w.Pool.Exec(ctx, `
 		UPDATE raw_products SET
@@ -97,6 +97,43 @@ func (w *NormaliseWorker) Work(ctx context.Context, job *river.Job[NormaliseArgs
 	)
 	if err != nil {
 		return err
+	}
+
+	// Low-confidence consumption form → flag for human review (idempotent, so a
+	// reprocess doesn't pile up duplicates). The product still flows through with
+	// its best-guess category.
+	if catAmbiguous {
+		_, _ = w.Pool.Exec(ctx, `
+			INSERT INTO review_queue (raw_product_id, reason, reason_detail)
+			SELECT $1, 'category_uncertain', $2
+			WHERE NOT EXISTS (
+				SELECT 1 FROM review_queue
+				WHERE raw_product_id = $1 AND reason = 'category_uncertain' AND status = 'pending'
+			)`, id, catReason)
+	} else {
+		// Self-correct: the classifier is now confident about this product, so
+		// close any stale pending category flag from an earlier run.
+		_, _ = w.Pool.Exec(ctx, `
+			UPDATE review_queue
+			SET status='approved', reviewed_by='auto:classifier', reviewed_at=now()
+			WHERE raw_product_id=$1 AND reason='category_uncertain' AND status='pending'`, id)
+	}
+
+	// Contradictory cannabinoid label (ratio printed, single cannabinoid
+	// extracted) → human review rather than shipping a wrong split.
+	if normaliser.RatioConflict(cb, rawName, rawDesc) {
+		_, _ = w.Pool.Exec(ctx, `
+			INSERT INTO review_queue (raw_product_id, reason, reason_detail)
+			SELECT $1, 'cannabinoid_conflict', 'text shows a THC:CBD ratio but extraction resolved to a single cannabinoid'
+			WHERE NOT EXISTS (
+				SELECT 1 FROM review_queue
+				WHERE raw_product_id = $1 AND reason = 'cannabinoid_conflict' AND status = 'pending'
+			)`, id)
+	} else {
+		_, _ = w.Pool.Exec(ctx, `
+			UPDATE review_queue
+			SET status='approved', reviewed_by='auto:extraction', reviewed_at=now()
+			WHERE raw_product_id=$1 AND reason='cannabinoid_conflict' AND status='pending'`, id)
 	}
 
 	slog.Debug("normalised", "id", id, "brand", brandSlug,

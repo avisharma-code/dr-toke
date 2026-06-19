@@ -34,14 +34,18 @@ func (w *BestDealWorker) Work(ctx context.Context, job *river.Job[BestDealArgs])
 		UPDATE product_clusters pc
 		SET
 			best_price_inr    = sub.best_price,
+			-- Headline ₹/mg is priced against the DOMINANT cannabinoid named by
+			-- concentration_type (NOT cbd-first), so a THC-dominant product prices
+			-- per mg of THC. unknown/hemp_seed have no meaningful cannabinoid mg.
 			best_price_per_mg = CASE
-				-- Only compute ₹/mg when we actually know the cannabinoid content.
-				-- unknown/hemp_seed types have no meaningful cannabinoid mg.
-				WHEN pc.concentration_type IN ('cbd','thc','total')
-				 AND COALESCE(pc.cbd_mg, pc.thc_mg, pc.total_cannabinoids_mg) > 0
-				THEN sub.best_price / COALESCE(pc.cbd_mg, pc.thc_mg, pc.total_cannabinoids_mg)
+				WHEN pc.concentration_type = 'cbd'   AND pc.cbd_mg > 0                 THEN sub.best_price / pc.cbd_mg
+				WHEN pc.concentration_type = 'thc'   AND pc.thc_mg > 0                 THEN sub.best_price / pc.thc_mg
+				WHEN pc.concentration_type = 'total' AND pc.total_cannabinoids_mg > 0 THEN sub.best_price / pc.total_cannabinoids_mg
 				ELSE NULL
 			END,
+			-- Per-cannabinoid ₹/mg for like-with-like comparison & sorting.
+			cbd_price_per_mg  = CASE WHEN pc.cbd_mg > 0 THEN sub.best_price / pc.cbd_mg ELSE NULL END,
+			thc_price_per_mg  = CASE WHEN pc.thc_mg > 0 THEN sub.best_price / pc.thc_mg ELSE NULL END,
 			best_source_slug  = sub.best_source,
 			in_stock          = (sub.best_price IS NOT NULL)
 		FROM (

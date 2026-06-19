@@ -16,7 +16,7 @@ import (
 )
 
 func NewRouter(cfg *config.Config, db *pgxpool.Pool, rc *river.Client[pgx.Tx]) http.Handler {
-	h := &Handler{DB: db, River: rc}
+	h := &Handler{DB: db, River: rc, Cfg: cfg}
 
 	trustedCIDRs := middleware.ParseCIDRs(strings.Split(cfg.TrustedProxyCIDRs, ","))
 
@@ -45,28 +45,69 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, rc *river.Client[pgx.Tx]) h
 	}
 
 	r.Route("/api", func(r chi.Router) {
-		r.Get("/products",      h.ListProducts)
-		r.Get("/products/new",  h.NewProducts)
+		r.Get("/products", h.ListProducts)
+		r.Get("/compare", h.CompareList)
+		r.Get("/products/new", h.NewProducts)
 		r.Get("/products/{id}", h.GetProduct)
+		r.Get("/products/{id}/comments", h.ListProductComments)
+		r.With(middleware.JWT(cfg)).Post("/products/{id}/comments", h.AddProductComment)
 
-		r.Get("/brands",        h.ListBrands)
+		r.Get("/brands", h.ListBrands)
 		r.Get("/brands/{slug}", h.GetBrand)
+
+		// ── Reference content (DB-backed, self-correcting; see reference.go) ──
+		r.Get("/states", h.ListStates)
+		r.Get("/roa", h.ListROA)
+		r.Get("/aggregators", h.ListAggregators)
 
 		r.With(middleware.RateLimitStrict()).Post("/survey/response", h.SubmitSurvey)
 		r.Get("/survey/results", h.GetSurveyResults)
 
 		r.With(middleware.RateLimitStrict()).Post("/checkout/initiate", h.InitiateCheckout)
+
+		// ── Auth (pseudonymous, no PII) ──────────────────────────────────────
+		r.With(middleware.RateLimitStrict()).Post("/auth/register", h.Register)
+		r.With(middleware.RateLimitStrict()).Post("/auth/login", h.Login)
+		r.Post("/auth/refresh", h.RefreshToken)
+		r.Post("/auth/logout", h.Logout)
+		r.With(middleware.JWT(cfg)).Get("/auth/me", h.Me)
+		r.With(middleware.JWT(cfg)).Post("/auth/claim-token", h.ClaimToken)
+		r.With(middleware.JWT(cfg)).Get("/auth/my-comments", h.MyComments)
+
+		// ── Forum (public read, admin write; comments require JWT) ────────────
+		r.Get("/forum/posts", h.ListForumPosts)
+		r.Get("/forum/posts/{slug}", h.GetForumPost)
+		r.Get("/forum/posts/{slug}/comments", h.ListPostComments)
+		r.With(middleware.JWT(cfg)).Post("/forum/posts/{slug}/comments", h.AddPostComment)
+
+		// ── Comments: delete own ─────────────────────────────────────────────
+		r.With(middleware.JWT(cfg)).Delete("/comments/{id}", h.DeleteOwnComment)
 	})
 
 	r.Route("/admin", func(r chi.Router) {
 		r.Use(middleware.AdminOnly(cfg.AdminKey))
-		r.Post("/scrape/trigger",              h.TriggerScrape)
-		r.Post("/reprocess",                   h.Reprocess)
-		r.Get("/review-queue",                 h.ListReviewQueue)
-		r.Post("/review-queue/{id}/approve",   h.ApproveReview)
-		r.Post("/review-queue/{id}/reject",    h.RejectReview)
-		r.Get("/brands/pending",               h.ListPendingBrands)
-		r.Post("/brands/{slug}/approve",       h.ApproveBrand)
+		r.Post("/scrape/trigger", h.TriggerScrape)
+		r.Post("/reprocess", h.Reprocess)
+		r.Post("/prune-orphans", h.PruneOrphans)
+		r.Get("/review-queue", h.ListReviewQueue)
+		r.Post("/review-queue/{id}/approve", h.ApproveReview)
+		r.Post("/review-queue/{id}/reject", h.RejectReview)
+		r.Post("/review-queue/{id}/reject-brand", h.RejectBrand)
+		r.Get("/brands/pending", h.ListPendingBrands)
+		r.Post("/brands/{slug}/approve", h.ApproveBrand)
+		r.Get("/analytics/clicks", h.ClickAnalytics)
+
+		// Reference content health + re-verification (self-correction surface)
+		r.Get("/reference/health", h.ReferenceHealth)
+		r.Post("/reference/recheck", h.RecheckReference)
+		r.Post("/states/{slug}", h.VerifyState)
+		r.Post("/aggregators/{slug}", h.VerifyAggregator)
+
+		// Forum editorial (admin-only)
+		r.Post("/forum/posts", h.CreateForumPost)
+		r.Put("/forum/posts/{slug}", h.UpdateForumPost)
+		r.Post("/forum/posts/{slug}/publish", h.PublishForumPost)
+		r.Delete("/comments/{id}", h.AdminDeleteComment)
 	})
 
 	return r

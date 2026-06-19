@@ -15,9 +15,9 @@ import (
 type WooCommerce struct {
 	source        string
 	allowedDomain string
-	shopURL       string       // entry point e.g. "https://magiccann.in/shop/"
-	brandSlug     string       // known brand (empty for multi-brand stores)
-	productPath   string       // URL path segment identifying product pages e.g. "/product/"
+	shopURL       string // entry point e.g. "https://magiccann.in/shop/"
+	brandSlug     string // known brand (empty for multi-brand stores)
+	productPath   string // URL path segment identifying product pages e.g. "/product/"
 	userAgent     string
 	rateLimitMS   int
 }
